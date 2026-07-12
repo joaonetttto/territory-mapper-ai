@@ -357,7 +357,9 @@ export default function TerritoryMap() {
     const link = document.createElement("a");
     link.download = "territorios.png";
     link.href = canvas.toDataURL("image/png");
+    document.body.appendChild(link);
     link.click();
+    document.body.removeChild(link);
   };
 
   const exportPDF = async () => {
