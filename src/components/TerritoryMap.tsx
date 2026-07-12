@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import L from "leaflet";
 import * as turf from "@turf/turf";
-import html2canvas from "html2canvas";
+import { toPng } from "html-to-image";
 import jsPDF from "jspdf";
 import { Search, Pencil, Sparkles, Download, FileImage, FileText, Trash2, Check, X, MousePointer2 } from "lucide-react";
 
@@ -347,31 +347,56 @@ export default function TerritoryMap() {
     }
   };
 
-  const exportPNG = async () => {
-    const el = mapEl.current;
-    if (!el) return;
-    setExportOpen(false);
-    // Ensure tiles are loaded
-    await new Promise((r) => setTimeout(r, 400));
-    const canvas = await html2canvas(el, { useCORS: true, allowTaint: true, backgroundColor: "#fff" });
+  const captureMap = async () => {
+    const el = mapEl.current!;
+    await new Promise((r) => setTimeout(r, 500));
+    return await toPng(el, {
+      cacheBust: true,
+      pixelRatio: 2,
+      backgroundColor: "#ffffff",
+      filter: (node) => {
+        // skip leaflet controls to keep export clean
+        if (node instanceof HTMLElement && node.classList?.contains("leaflet-control-container")) return false;
+        return true;
+      },
+    });
+  };
+
+  const triggerDownload = (dataUrl: string, filename: string) => {
     const link = document.createElement("a");
-    link.download = "territorios.png";
-    link.href = canvas.toDataURL("image/png");
+    link.download = filename;
+    link.href = dataUrl;
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
   };
 
-  const exportPDF = async () => {
-    const el = mapEl.current;
-    if (!el) return;
+  const exportPNG = async () => {
     setExportOpen(false);
-    await new Promise((r) => setTimeout(r, 400));
-    const canvas = await html2canvas(el, { useCORS: true, allowTaint: true, backgroundColor: "#fff" });
-    const img = canvas.toDataURL("image/png");
-    const pdf = new jsPDF({ orientation: canvas.width > canvas.height ? "l" : "p", unit: "px", format: [canvas.width, canvas.height] });
-    pdf.addImage(img, "PNG", 0, 0, canvas.width, canvas.height);
-    pdf.save("territorios.pdf");
+    try {
+      const dataUrl = await captureMap();
+      triggerDownload(dataUrl, "territorios.png");
+    } catch (err) {
+      console.error("PNG export failed", err);
+      alert("Não foi possível exportar o PNG. Tente novamente.");
+    }
+  };
+
+  const exportPDF = async () => {
+    setExportOpen(false);
+    try {
+      const dataUrl = await captureMap();
+      const img = new Image();
+      img.src = dataUrl;
+      await new Promise((r) => { img.onload = r; });
+      const w = img.width, h = img.height;
+      const pdf = new jsPDF({ orientation: w > h ? "l" : "p", unit: "px", format: [w, h] });
+      pdf.addImage(dataUrl, "PNG", 0, 0, w, h);
+      pdf.save("territorios.pdf");
+    } catch (err) {
+      console.error("PDF export failed", err);
+      alert("Não foi possível exportar o PDF. Tente novamente.");
+    }
   };
 
   const selected = territories.find((t) => t.id === selectedId);
