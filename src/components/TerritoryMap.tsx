@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import L from "leaflet";
 import * as turf from "@turf/turf";
-import html2canvas from "html2canvas";
+import { toPng } from "html-to-image";
 import jsPDF from "jspdf";
 import { Search, Pencil, Sparkles, Download, FileImage, FileText, Trash2, Check, X, MousePointer2 } from "lucide-react";
 
