@@ -357,7 +357,9 @@ export default function TerritoryMap() {
     const link = document.createElement("a");
     link.download = "territorios.png";
     link.href = canvas.toDataURL("image/png");
+    document.body.appendChild(link);
     link.click();
+    document.body.removeChild(link);
   };
 
   const exportPDF = async () => {
@@ -402,16 +404,14 @@ export default function TerritoryMap() {
           </form>
         </div>
 
-        {territories.length > 0 && (
-          <div className="pointer-events-auto relative">
-            <button
-              onClick={() => setExportOpen((v) => !v)}
-              className="flex items-center gap-2 rounded-2xl bg-white/95 px-4 py-2.5 text-sm font-medium text-slate-900 shadow-lg backdrop-blur hover:bg-white"
-            >
-              <Download className="h-4 w-4" /> Exportar
-            </button>
+      </div>
+
+      {/* Export button bottom-left */}
+      {territories.length > 0 && (
+        <div className="pointer-events-auto absolute bottom-6 left-4 z-[500]">
+          <div className="relative">
             {exportOpen && (
-              <div className="absolute right-0 mt-2 w-44 overflow-hidden rounded-xl bg-white shadow-xl">
+              <div className="absolute bottom-full left-0 mb-2 w-44 overflow-hidden rounded-xl bg-white shadow-xl">
                 <button onClick={exportPNG} className="flex w-full items-center gap-2 px-4 py-2.5 text-sm text-slate-800 hover:bg-slate-50">
                   <FileImage className="h-4 w-4" /> PNG
                 </button>
@@ -420,9 +420,15 @@ export default function TerritoryMap() {
                 </button>
               </div>
             )}
+            <button
+              onClick={() => setExportOpen((v) => !v)}
+              className="flex items-center gap-2 rounded-2xl bg-white/95 px-4 py-2.5 text-sm font-medium text-slate-900 shadow-lg backdrop-blur hover:bg-white"
+            >
+              <Download className="h-4 w-4" /> Exportar
+            </button>
           </div>
-        )}
-      </div>
+        </div>
+      )}
 
       {/* Bottom center action bar */}
       <div className="pointer-events-none absolute inset-x-0 bottom-6 z-[500] flex justify-center">
