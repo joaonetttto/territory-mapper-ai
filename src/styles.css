@@ -143,3 +143,36 @@
     color: var(--color-foreground);
   }
 }
+
+.territory-label {
+  background: transparent !important;
+  border: none !important;
+}
+.tlabel {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 9999px;
+  background: rgba(15, 23, 42, 0.9);
+  color: #fff;
+  font-weight: 600;
+  font-size: 12px;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25);
+}
+.vertex-handle {
+  background: transparent !important;
+  border: none !important;
+}
+.vh {
+  width: 14px;
+  height: 14px;
+  border-radius: 9999px;
+  background: #fff;
+  border: 2px solid #0f172a;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.3);
+  cursor: grab;
+}
+.vh:active { cursor: grabbing; }
+
+.leaflet-container { font-family: inherit; }
