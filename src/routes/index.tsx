@@ -1,24 +1,34 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { lazy, Suspense, useEffect, useState } from "react";
 
-// No head() here: the home route inherits title/description/og/twitter from
-// __root.tsx, and ships no og:image so serve-time hosting can inject the
-// project's social preview (explicit og:image or latest screenshot).
+const TerritoryMap = lazy(() => import("@/components/TerritoryMap"));
+
 export const Route = createFileRoute("/")({
+  head: () => ({
+    meta: [
+      { title: "Territory AI — Divisão inteligente de territórios no mapa" },
+      { name: "description", content: "Desenhe uma área no mapa e gere automaticamente subdivisões em territórios coloridos. Exporte em PNG ou PDF." },
+      { property: "og:title", content: "Territory AI" },
+      { property: "og:description", content: "Desenhe e divida territórios diretamente no mapa." },
+      { property: "og:type", content: "website" },
+    ],
+  }),
   component: Index,
 });
 
-// IMPORTANT: Replace this placeholder. See ./README.md for routing conventions.
 function Index() {
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => setMounted(true), []);
+  if (!mounted) {
+    return (
+      <div className="grid h-screen w-screen place-items-center bg-slate-50 text-slate-500 text-sm">
+        Carregando mapa…
+      </div>
+    );
+  }
   return (
-    <div
-      className="flex min-h-screen items-center justify-center"
-      style={{ backgroundColor: "#fcfbf8" }}
-    >
-      <img
-        data-lovable-blank-page-placeholder="REMOVE_THIS"
-        src="https://cdn.gpteng.co/blank-app-v1.svg"
-        alt="Your app will live here!"
-      />
-    </div>
+    <Suspense fallback={<div className="grid h-screen w-screen place-items-center bg-slate-50 text-slate-500 text-sm">Carregando mapa…</div>}>
+      <TerritoryMap />
+    </Suspense>
   );
 }
