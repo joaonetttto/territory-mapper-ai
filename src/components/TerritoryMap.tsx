@@ -158,6 +158,9 @@ export default function TerritoryMap() {
   const [search, setSearch] = useState("");
   const [searching, setSearching] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
+  const [osmLoading, setOsmLoading] = useState(false);
+  const [osmError, setOsmError] = useState(false);
+
 
   // Init map
   useEffect(() => {
@@ -321,13 +324,25 @@ export default function TerritoryMap() {
     setMode("idle");
   };
 
-  const generate = () => {
+  const generate = async () => {
     if (!boundary) return;
     const t = splitPolygon(boundary, genCount);
     setTerritories(t);
     setShowGenDialog(false);
     setSelectedId(null);
+    if (!t.length) return;
+
+    setOsmLoading(true);
+    setOsmError(false);
+    const data = await fetchStreetsAndPOIs(boundary);
+    setOsmLoading(false);
+    if (data.error) {
+      setOsmError(true);
+      return;
+    }
+    setTerritories(assignStreetsAndPOIs(t, data));
   };
+
 
   const doSearch = async (e: React.FormEvent) => {
     e.preventDefault();
