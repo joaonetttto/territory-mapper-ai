@@ -3,7 +3,9 @@ import L from "leaflet";
 import * as turf from "@turf/turf";
 import { toPng } from "html-to-image";
 import jsPDF from "jspdf";
-import { Search, Pencil, Sparkles, Download, FileImage, FileText, Trash2, Check, X, MousePointer2 } from "lucide-react";
+import { Search, Pencil, Sparkles, Download, FileImage, FileText, Trash2, Check, X, MousePointer2, AlertTriangle, Loader2, MapPin } from "lucide-react";
+import { fetchStreetsAndPOIs } from "@/lib/overpass";
+import { assignStreetsAndPOIs } from "@/lib/assignToTerritory";
 
 type LatLng = [number, number];
 type Territory = {
@@ -11,7 +13,10 @@ type Territory = {
   number: number;
   color: string;
   coords: LatLng[]; // [lat, lng]
+  streetNames?: string[];
+  pois?: { name: string; type: string }[];
 };
+
 
 const PALETTE = [
   "#ef4444", "#f97316", "#f59e0b", "#eab308", "#84cc16", "#22c55e",
@@ -153,6 +158,9 @@ export default function TerritoryMap() {
   const [search, setSearch] = useState("");
   const [searching, setSearching] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
+  const [osmLoading, setOsmLoading] = useState(false);
+  const [osmError, setOsmError] = useState(false);
+
 
   // Init map
   useEffect(() => {
@@ -233,12 +241,15 @@ export default function TerritoryMap() {
     layer.clearLayers();
     territories.forEach((t) => {
       const isSelected = t.id === selectedId;
+      const sparse = t.streetNames != null && t.streetNames.length === 0;
       const poly = L.polygon(t.coords, {
         color: isSelected ? "#0f172a" : t.color,
         weight: isSelected ? 3 : 1.5,
+        dashArray: sparse ? "6 5" : undefined,
         fillColor: t.color,
         fillOpacity: isSelected ? 0.55 : 0.4,
       }).addTo(layer);
+
       poly.on("click", (e) => {
         L.DomEvent.stopPropagation(e);
         setSelectedId(t.id === selectedId ? null : t.id);
@@ -316,13 +327,25 @@ export default function TerritoryMap() {
     setMode("idle");
   };
 
-  const generate = () => {
+  const generate = async () => {
     if (!boundary) return;
     const t = splitPolygon(boundary, genCount);
     setTerritories(t);
     setShowGenDialog(false);
     setSelectedId(null);
+    if (!t.length) return;
+
+    setOsmLoading(true);
+    setOsmError(false);
+    const data = await fetchStreetsAndPOIs(boundary);
+    setOsmLoading(false);
+    if (data.error) {
+      setOsmError(true);
+      return;
+    }
+    setTerritories(assignStreetsAndPOIs(t, data));
   };
+
 
   const doSearch = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -493,9 +516,22 @@ export default function TerritoryMap() {
             </>
           ) : territories.length > 0 ? (
             <>
-              <div className="px-3 py-1.5 text-xs font-medium text-slate-600">
-                {selected ? `Editando território ${selected.number} — arraste os pontos` : `${territories.length} territórios — clique para editar`}
+              <div className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-600">
+                {osmLoading ? (
+                  <>
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" /> Buscando ruas e pontos de referência…
+                  </>
+                ) : osmError ? (
+                  <>
+                    <AlertTriangle className="h-3.5 w-3.5 text-amber-500" /> Não foi possível buscar dados do OpenStreetMap
+                  </>
+                ) : selected ? (
+                  `Editando território ${selected.number} — arraste os pontos`
+                ) : (
+                  `${territories.length} territórios — clique para editar`
+                )}
               </div>
+
               <button
                 onClick={() => setShowGenDialog(true)}
                 className="flex items-center gap-1.5 rounded-xl px-3 py-2 text-sm text-slate-700 hover:bg-slate-100"
@@ -524,27 +560,81 @@ export default function TerritoryMap() {
 
       {/* Territory list */}
       {territories.length > 0 && (
-        <div className="pointer-events-auto absolute right-4 top-24 z-[500] max-h-[70vh] w-56 overflow-hidden rounded-2xl bg-white/95 shadow-xl backdrop-blur">
+        <div className="pointer-events-auto absolute right-4 top-24 z-[500] flex max-h-[70vh] w-72 flex-col overflow-hidden rounded-2xl bg-white/95 shadow-xl backdrop-blur">
           <div className="border-b border-slate-100 px-4 py-3">
             <div className="text-xs font-semibold uppercase tracking-wide text-slate-500">Territórios</div>
             <div className="text-lg font-semibold text-slate-900">{territories.length}</div>
           </div>
-          <div className="max-h-[calc(70vh-72px)] overflow-y-auto p-2">
-            {territories.map((t) => (
-              <button
-                key={t.id}
-                onClick={() => setSelectedId(t.id === selectedId ? null : t.id)}
-                className={`flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-sm hover:bg-slate-100 ${
-                  t.id === selectedId ? "bg-slate-100 font-medium" : ""
-                }`}
-              >
-                <span className="h-4 w-4 rounded" style={{ background: t.color }} />
-                <span className="text-slate-800">Território {t.number}</span>
-              </button>
-            ))}
+          <div className="flex-1 overflow-y-auto p-2">
+            {territories.map((t) => {
+              const isSel = t.id === selectedId;
+              const sparse = t.streetNames != null && t.streetNames.length === 0;
+              return (
+                <div key={t.id}>
+                  <button
+                    onClick={() => setSelectedId(isSel ? null : t.id)}
+                    className={`flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-sm hover:bg-slate-100 ${
+                      isSel ? "bg-slate-100 font-medium" : ""
+                    }`}
+                  >
+                    <span className="h-4 w-4 shrink-0 rounded" style={{ background: t.color }} />
+                    <span className="flex-1 text-slate-800">Território {t.number}</span>
+                    {sparse && <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-amber-500" />}
+                    {!sparse && t.streetNames && (
+                      <span className="text-[10px] text-slate-400">{t.streetNames.length} ruas</span>
+                    )}
+                  </button>
+
+                  {isSel && (
+                    <div className="mb-2 mt-1 rounded-lg bg-slate-50 px-3 py-2">
+                      {sparse && (
+                        <div className="mb-2 flex items-start gap-1.5 rounded-md bg-amber-50 px-2 py-1.5 text-[11px] leading-snug text-amber-700">
+                          <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                          <span>Poucas ruas nomeadas nesta área — dados do OpenStreetMap limitados aqui.</span>
+                        </div>
+                      )}
+                      {t.streetNames && t.streetNames.length > 0 && (
+                        <>
+                          <div className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-slate-400">Ruas</div>
+                          <ul className="max-h-40 overflow-y-auto pr-1">
+                            {t.streetNames.map((s) => (
+                              <li key={s} className="truncate py-0.5 text-xs text-slate-700" title={s}>
+                                {s}
+                              </li>
+                            ))}
+                          </ul>
+                        </>
+                      )}
+                      {t.pois && t.pois.length > 0 && (
+                        <>
+                          <div className="mb-1 mt-2 text-[10px] font-semibold uppercase tracking-wide text-slate-400">
+                            Pontos de referência
+                          </div>
+                          <ul className="max-h-40 overflow-y-auto pr-1">
+                            {t.pois.map((p, i) => (
+                              <li key={`${p.name}-${i}`} className="flex items-center gap-1.5 py-0.5 text-xs text-slate-700">
+                                <MapPin className="h-3 w-3 shrink-0 text-slate-400" />
+                                <span className="truncate" title={`${p.name} (${p.type})`}>
+                                  {p.name}
+                                </span>
+                                <span className="ml-auto shrink-0 rounded bg-slate-200 px-1 text-[9px] text-slate-600">{p.type}</span>
+                              </li>
+                            ))}
+                          </ul>
+                        </>
+                      )}
+                      {!t.streetNames && !osmLoading && (
+                        <div className="text-[11px] text-slate-500">Sem dados de ruas carregados.</div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
           </div>
         </div>
       )}
+
 
       {/* Generate dialog */}
       {showGenDialog && (
