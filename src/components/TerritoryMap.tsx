@@ -3,7 +3,9 @@ import L from "leaflet";
 import * as turf from "@turf/turf";
 import { toPng } from "html-to-image";
 import jsPDF from "jspdf";
-import { Search, Pencil, Sparkles, Download, FileImage, FileText, Trash2, Check, X, MousePointer2 } from "lucide-react";
+import { Search, Pencil, Sparkles, Download, FileImage, FileText, Trash2, Check, X, MousePointer2, AlertTriangle, Loader2, MapPin } from "lucide-react";
+import { fetchStreetsAndPOIs } from "@/lib/overpass";
+import { assignStreetsAndPOIs } from "@/lib/assignToTerritory";
 
 type LatLng = [number, number];
 type Territory = {
@@ -11,7 +13,10 @@ type Territory = {
   number: number;
   color: string;
   coords: LatLng[]; // [lat, lng]
+  streetNames?: string[];
+  pois?: { name: string; type: string }[];
 };
+
 
 const PALETTE = [
   "#ef4444", "#f97316", "#f59e0b", "#eab308", "#84cc16", "#22c55e",
