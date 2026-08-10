@@ -336,6 +336,13 @@ export default function TerritoryMap() {
     setSelectedId(null);
     if (!t.length) return;
 
+    // Reuse cached Overpass data when the boundary hasn't changed
+    const cached = osmCacheRef.current;
+    if (cached.data && cached.boundary && JSON.stringify(boundary) === JSON.stringify(cached.boundary)) {
+      setTerritories(assignStreetsAndPOIs(t, cached.data));
+      return;
+    }
+
     setOsmLoading(true);
     setOsmError(false);
     const data = await fetchStreetsAndPOIs(boundary);
@@ -344,9 +351,23 @@ export default function TerritoryMap() {
       setOsmError(true);
       return;
     }
+    osmCacheRef.current = { boundary, data };
     setTerritories(assignStreetsAndPOIs(t, data));
   };
 
+  const retryFetchOSM = async () => {
+    if (!boundary) return;
+    setOsmLoading(true);
+    setOsmError(false);
+    const data = await fetchStreetsAndPOIs(boundary);
+    setOsmLoading(false);
+    if (data.error) {
+      setOsmError(true);
+      return;
+    }
+    osmCacheRef.current = { boundary, data };
+    setTerritories((prev) => assignStreetsAndPOIs(prev, data));
+  };
 
   const doSearch = async (e: React.FormEvent) => {
     e.preventDefault();
