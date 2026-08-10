@@ -3,7 +3,7 @@ import L from "leaflet";
 import * as turf from "@turf/turf";
 import { toPng } from "html-to-image";
 import jsPDF from "jspdf";
-import { Search, Pencil, Sparkles, Download, FileImage, FileText, Trash2, Check, X, MousePointer2, AlertTriangle, Loader2, MapPin } from "lucide-react";
+import { Search, Pencil, Sparkles, Download, FileImage, FileText, Trash2, Check, X, MousePointer2, AlertTriangle, Loader2, MapPin, RefreshCw } from "lucide-react";
 import { fetchStreetsAndPOIs } from "@/lib/overpass";
 import { assignStreetsAndPOIs } from "@/lib/assignToTerritory";
 
@@ -147,6 +147,7 @@ export default function TerritoryMap() {
   const territoriesLayerRef = useRef<L.LayerGroup | null>(null);
   const boundaryLayerRef = useRef<L.LayerGroup | null>(null);
   const editHandlesRef = useRef<L.LayerGroup | null>(null);
+  const osmCacheRef = useRef<{ boundary: LatLng[] | null; data: { streets: { name: string; coords: LatLng[] }[]; pois: { name: string; type: string; coords: LatLng }[] } | null }>({ boundary: null, data: null });
 
   const [mode, setMode] = useState<Mode>("idle");
   const [drawPoints, setDrawPoints] = useState<LatLng[]>([]);
@@ -523,7 +524,14 @@ export default function TerritoryMap() {
                   </>
                 ) : osmError ? (
                   <>
-                    <AlertTriangle className="h-3.5 w-3.5 text-amber-500" /> Não foi possível buscar dados do OpenStreetMap
+                    <AlertTriangle className="h-3.5 w-3.5 text-amber-500" />
+                    <span>Não foi possível buscar dados do OpenStreetMap</span>
+                    <button
+                      onClick={retryFetchOSM}
+                      className="ml-1 flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-100"
+                    >
+                      <RefreshCw className="h-3 w-3" /> Tentar novamente
+                    </button>
                   </>
                 ) : selected ? (
                   `Editando território ${selected.number} — arraste os pontos`
