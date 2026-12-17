@@ -3,8 +3,9 @@ import L from "leaflet";
 import * as turf from "@turf/turf";
 import { toPng } from "html-to-image";
 import jsPDF from "jspdf";
-import { Search, Pencil, Sparkles, Download, FileImage, FileText, Trash2, Check, X, MousePointer2, AlertTriangle, Loader2, MapPin, RefreshCw } from "lucide-react";
+import { Search, Pencil, Sparkles, Download, FileImage, FileText, Trash2, Check, X, MousePointer2, AlertTriangle, Loader2, MapPin, RefreshCw, Route } from "lucide-react";
 import { fetchStreetsAndPOIs } from "@/lib/overpass";
+import type { OsmData, OsmStreet } from "@/lib/overpass";
 import { assignStreetsAndPOIs } from "@/lib/assignToTerritory";
 
 type LatLng = [number, number];
@@ -138,6 +139,131 @@ function splitPolygon(coords: LatLng[], n: number): Territory[] {
   return territories;
 }
 
+function escapeHtml(value: string) {
+  return value.replace(/[&<>"']/g, (char) => {
+    const entities: Record<string, string> = {
+      "&": "&amp;",
+      "<": "&lt;",
+      ">": "&gt;",
+      '"': "&quot;",
+      "'": "&#039;",
+    };
+    return entities[char] ?? char;
+  });
+}
+
+function streetLabelPoint(
+  line: ReturnType<typeof turf.lineString>,
+  boundaryPoly: ReturnType<typeof turf.polygon>,
+): LatLng | null {
+  const length = turf.length(line);
+  if (length <= 0) return null;
+
+  const midpoint = turf.along(line, length / 2).geometry.coordinates;
+  if (turf.booleanPointInPolygon(midpoint, boundaryPoly)) {
+    return [midpoint[1], midpoint[0]];
+  }
+
+  // A street can cross the boundary. In that case, label its longest inside part.
+  try {
+    const pieces = turf.lineSplit(line, boundaryPoly);
+    let best: { point: LatLng; length: number } | null = null;
+    for (const piece of pieces.features) {
+      const pieceLength = turf.length(piece);
+      if (pieceLength <= 0) continue;
+      const point = turf.along(piece, pieceLength / 2).geometry.coordinates;
+      if (
+        turf.booleanPointInPolygon(point, boundaryPoly) &&
+        (!best || pieceLength > best.length)
+      ) {
+        best = { point: [point[1], point[0]], length: pieceLength };
+      }
+    }
+    if (best) return best.point;
+  } catch {
+    // Fall back to an inside vertex if Turf cannot split this geometry.
+  }
+
+  const insideVertex = line.geometry.coordinates.find(([lng, lat]) =>
+    turf.booleanPointInPolygon([lng, lat], boundaryPoly),
+  );
+  return insideVertex ? [insideVertex[1], insideVertex[0]] : null;
+}
+
+function buildStreetLabels(streets: OsmStreet[], boundary: LatLng[]) {
+  const boundaryPoly = toTurf(boundary);
+  const longestByName = new Map<
+    string,
+    { line: ReturnType<typeof turf.lineString>; length: number }
+  >();
+
+  for (const street of streets) {
+    if (street.coords.length < 2 || !street.name.trim()) continue;
+    try {
+      const line = turf.lineString(street.coords.map(([lat, lng]) => [lng, lat]));
+      if (!turf.booleanIntersects(line, boundaryPoly)) continue;
+      const length = turf.length(line);
+      const name = street.name.trim();
+      const current = longestByName.get(name);
+      if (!current || length > current.length) longestByName.set(name, { line, length });
+    } catch {
+      // Ignore malformed geometries without blocking the other labels.
+    }
+  }
+
+  const labels: { name: string; position: LatLng }[] = [];
+  for (const [name, { line }] of longestByName) {
+    const position = streetLabelPoint(line, boundaryPoly);
+    if (position) labels.push({ name, position });
+  }
+  return labels;
+}
+
+function poiEmoji(type: string) {
+  const icons: Record<string, string> = {
+    school: "🏫",
+    kindergarten: "🏫",
+    college: "🎓",
+    university: "🎓",
+    hospital: "🏥",
+    clinic: "🏥",
+    doctors: "🏥",
+    pharmacy: "💊",
+    restaurant: "🍽️",
+    fast_food: "🍔",
+    cafe: "☕",
+    bakery: "🥖",
+    supermarket: "🛒",
+    convenience: "🏪",
+    marketplace: "🛒",
+    bank: "🏦",
+    atm: "🏦",
+    fuel: "⛽",
+    parking: "🅿️",
+    place_of_worship: "⛪",
+    church: "⛪",
+    mosque: "🕌",
+    synagogue: "🕍",
+    temple: "🛕",
+    police: "🚓",
+    fire_station: "🚒",
+    post_office: "📮",
+    library: "📚",
+    park: "🌳",
+    playground: "🛝",
+    sports_centre: "⚽",
+    pitch: "⚽",
+    stadium: "🏟️",
+    hotel: "🏨",
+    museum: "🖼️",
+    theatre: "🎭",
+    cinema: "🎬",
+    bus_station: "🚌",
+    bus_stop: "🚌",
+  };
+  return icons[type] ?? "📍";
+}
+
 type Mode = "idle" | "drawing";
 
 export default function TerritoryMap() {
@@ -147,7 +273,8 @@ export default function TerritoryMap() {
   const territoriesLayerRef = useRef<L.LayerGroup | null>(null);
   const boundaryLayerRef = useRef<L.LayerGroup | null>(null);
   const editHandlesRef = useRef<L.LayerGroup | null>(null);
-  const osmCacheRef = useRef<{ boundary: LatLng[] | null; data: { streets: { name: string; coords: LatLng[] }[]; pois: { name: string; type: string; coords: LatLng }[] } | null }>({ boundary: null, data: null });
+  const osmLabelsLayerRef = useRef<L.LayerGroup | null>(null);
+  const osmCacheRef = useRef<{ boundary: LatLng[] | null; data: OsmData | null }>({ boundary: null, data: null });
 
   const [mode, setMode] = useState<Mode>("idle");
   const [drawPoints, setDrawPoints] = useState<LatLng[]>([]);
@@ -161,6 +288,10 @@ export default function TerritoryMap() {
   const [exportOpen, setExportOpen] = useState(false);
   const [osmLoading, setOsmLoading] = useState(false);
   const [osmError, setOsmError] = useState(false);
+  const [osmData, setOsmData] = useState<OsmData | null>(null);
+  const [showStreetLabels, setShowStreetLabels] = useState(true);
+  const [showPoiLabels, setShowPoiLabels] = useState(true);
+  const [mapZoom, setMapZoom] = useState(13);
 
 
   // Init map
@@ -181,7 +312,12 @@ export default function TerritoryMap() {
     boundaryLayerRef.current = L.layerGroup().addTo(map);
     territoriesLayerRef.current = L.layerGroup().addTo(map);
     editHandlesRef.current = L.layerGroup().addTo(map);
+    osmLabelsLayerRef.current = L.layerGroup().addTo(map);
+    const onZoomEnd = () => setMapZoom(map.getZoom());
+    map.on("zoomend", onZoomEnd);
+    setMapZoom(map.getZoom());
     return () => {
+      map.off("zoomend", onZoomEnd);
       map.remove();
       mapRef.current = null;
     };
@@ -266,6 +402,44 @@ export default function TerritoryMap() {
     });
   }, [territories, selectedId]);
 
+  // Render street names and POIs directly on the map.
+  useEffect(() => {
+    const layer = osmLabelsLayerRef.current;
+    if (!layer) return;
+    layer.clearLayers();
+    if (!boundary || !osmData) return;
+
+    if (showStreetLabels && mapZoom >= 15) {
+      const labels = buildStreetLabels(osmData.streets, boundary);
+      labels.forEach(({ name, position }) => {
+        const icon = L.divIcon({
+          className: "street-label-icon",
+          html: `<span class="street-name-label">${escapeHtml(name)}</span>`,
+          iconSize: [0, 0],
+          iconAnchor: [0, 0],
+        });
+        L.marker(position, { icon, interactive: false, keyboard: false }).addTo(layer);
+      });
+    }
+
+    if (showPoiLabels && mapZoom >= 16) {
+      const boundaryPoly = toTurf(boundary);
+      osmData.pois.forEach((poi) => {
+        if (!poi.name.trim()) return;
+        const point = turf.point([poi.coords[1], poi.coords[0]]);
+        if (!turf.booleanPointInPolygon(point, boundaryPoly)) return;
+        const name = escapeHtml(poi.name);
+        const icon = L.divIcon({
+          className: "poi-label-icon",
+          html: `<div class="poi-map-label"><span class="poi-map-icon">${poiEmoji(poi.type)}</span><span class="poi-map-name">${name}</span></div>`,
+          iconSize: [0, 0],
+          iconAnchor: [0, 0],
+        });
+        L.marker(poi.coords, { icon, interactive: false, keyboard: false }).addTo(layer);
+      });
+    }
+  }, [boundary, osmData, showStreetLabels, showPoiLabels, mapZoom]);
+
   // Edit handles for selected territory
   useEffect(() => {
     const layer = editHandlesRef.current;
@@ -304,6 +478,8 @@ export default function TerritoryMap() {
     setBoundary(null);
     setTerritories([]);
     setSelectedId(null);
+    setOsmData(null);
+    setOsmError(false);
   };
 
   const finishDraw = () => {
@@ -326,6 +502,9 @@ export default function TerritoryMap() {
     setDrawPoints([]);
     setSelectedId(null);
     setMode("idle");
+    setOsmData(null);
+    setOsmError(false);
+    setOsmLoading(false);
   };
 
   const generate = async () => {
@@ -339,10 +518,12 @@ export default function TerritoryMap() {
     // Reuse cached Overpass data when the boundary hasn't changed
     const cached = osmCacheRef.current;
     if (cached.data && cached.boundary && JSON.stringify(boundary) === JSON.stringify(cached.boundary)) {
+      setOsmData(cached.data);
       setTerritories(assignStreetsAndPOIs(t, cached.data));
       return;
     }
 
+    setOsmData(null);
     setOsmLoading(true);
     setOsmError(false);
     const data = await fetchStreetsAndPOIs(boundary);
@@ -352,6 +533,7 @@ export default function TerritoryMap() {
       return;
     }
     osmCacheRef.current = { boundary, data };
+    setOsmData(data);
     setTerritories(assignStreetsAndPOIs(t, data));
   };
 
@@ -366,6 +548,7 @@ export default function TerritoryMap() {
       return;
     }
     osmCacheRef.current = { boundary, data };
+    setOsmData(data);
     setTerritories((prev) => assignStreetsAndPOIs(prev, data));
   };
 
@@ -394,7 +577,9 @@ export default function TerritoryMap() {
 
   const captureMap = async () => {
     const el = mapEl.current!;
+    await document.fonts.ready;
     await new Promise((r) => setTimeout(r, 500));
+    // Leaflet divIcons are regular map DOM nodes, so html-to-image includes them.
     return await toPng(el, {
       cacheBust: true,
       pixelRatio: 2,
@@ -560,6 +745,35 @@ export default function TerritoryMap() {
                   `${territories.length} territórios — clique para editar`
                 )}
               </div>
+
+              {osmData && (osmData.streets.length > 0 || osmData.pois.length > 0) && (
+                <div className="flex items-center gap-1 border-l border-slate-200 pl-1">
+                  <button
+                    onClick={() => setShowStreetLabels((visible) => !visible)}
+                    aria-pressed={showStreetLabels}
+                    title="Mostrar ou ocultar nomes das ruas"
+                    className={`flex items-center gap-1 rounded-lg px-2 py-1.5 text-[11px] font-medium ${
+                      showStreetLabels
+                        ? "bg-slate-200 text-slate-900"
+                        : "text-slate-400 hover:bg-slate-100"
+                    }`}
+                  >
+                    <Route className="h-3.5 w-3.5" /> Ruas
+                  </button>
+                  <button
+                    onClick={() => setShowPoiLabels((visible) => !visible)}
+                    aria-pressed={showPoiLabels}
+                    title="Mostrar ou ocultar pontos de referência"
+                    className={`flex items-center gap-1 rounded-lg px-2 py-1.5 text-[11px] font-medium ${
+                      showPoiLabels
+                        ? "bg-slate-200 text-slate-900"
+                        : "text-slate-400 hover:bg-slate-100"
+                    }`}
+                  >
+                    <MapPin className="h-3.5 w-3.5" /> Pontos de referência
+                  </button>
+                </div>
+              )}
 
               <button
                 onClick={() => setShowGenDialog(true)}
