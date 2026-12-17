@@ -38,7 +38,7 @@ Utilize uma interface moderna, minimalista e semelhante ao Google Maps.
 
 O foco deste MVP é apenas gerar e editar os territórios no mapa.
 
-This project was built with [Lovable](https://lovable.dev).
+
 
 ## Build with Lovable
 
