@@ -293,6 +293,14 @@ export default function TerritoryMap() {
   const [showPoiLabels, setShowPoiLabels] = useState(true);
   const [mapZoom, setMapZoom] = useState(13);
 
+  const selectTerritory = (territory: Territory) => {
+    setSelectedId(territory.id);
+    mapRef.current?.fitBounds(L.latLngBounds(territory.coords), {
+      paddingTopLeft: [40, 110],
+      paddingBottomRight: [330, 140],
+      maxZoom: 18,
+    });
+  };
 
   // Init map
   useEffect(() => {
@@ -389,7 +397,7 @@ export default function TerritoryMap() {
 
       poly.on("click", (e) => {
         L.DomEvent.stopPropagation(e);
-        setSelectedId(t.id === selectedId ? null : t.id);
+        if (!isSelected) selectTerritory(t);
       });
       const c = turf.centroid(toTurf(t.coords)).geometry.coordinates;
       const icon = L.divIcon({
@@ -398,7 +406,9 @@ export default function TerritoryMap() {
         iconSize: [28, 28],
         iconAnchor: [14, 14],
       });
-      L.marker([c[1], c[0]], { icon, interactive: false }).addTo(layer);
+      L.marker([c[1], c[0]], { icon, title: `Editar território ${t.number}` })
+        .addTo(layer)
+        .on("click", () => { if (!isSelected) selectTerritory(t); });
     });
   }, [territories, selectedId]);
 
@@ -449,9 +459,14 @@ export default function TerritoryMap() {
     if (selectedId == null) return;
     const t = territories.find((x) => x.id === selectedId);
     if (!t) return;
+    let editedCoords = t.coords.map((coord): LatLng => [...coord]);
+    const preview = L.polygon(editedCoords, {
+      color: "#0f172a", weight: 3, fillOpacity: 0, interactive: false,
+    }).addTo(layer);
     t.coords.forEach((pt, idx) => {
       const marker = L.marker(pt, {
         draggable: true,
+        title: `Ponto ${idx + 1} do território ${t.number}`,
         icon: L.divIcon({
           className: "vertex-handle",
           html: `<div class="vh"></div>`,
@@ -461,16 +476,17 @@ export default function TerritoryMap() {
       }).addTo(layer);
       marker.on("drag", (e: L.LeafletEvent) => {
         const ll = (e.target as L.Marker).getLatLng();
-        setTerritories((prev) =>
-          prev.map((x) =>
-            x.id === selectedId
-              ? { ...x, coords: x.coords.map((c, i) => (i === idx ? [ll.lat, ll.lng] : c)) }
-              : x,
-          ),
-        );
+        editedCoords = editedCoords.map((coord, i) => i === idx ? [ll.lat, ll.lng] : coord);
+        preview.setLatLngs(editedCoords);
+      });
+      marker.on("dragend", () => {
+        setTerritories((prev) => {
+          const updated = prev.map((x) => x.id === t.id ? { ...x, coords: editedCoords } : x);
+          return osmData ? assignStreetsAndPOIs(updated, osmData) : updated;
+        });
       });
     });
-  }, [selectedId, territories]);
+  }, [selectedId, territories, osmData]);
 
   const startDraw = () => {
     setMode("drawing");
@@ -781,6 +797,11 @@ export default function TerritoryMap() {
               >
                 <Sparkles className="h-4 w-4" /> Regenerar
               </button>
+              {selected && (
+                <button onClick={() => setSelectedId(null)} className="flex items-center gap-1.5 rounded-xl bg-slate-900 px-3 py-2 text-sm text-white hover:bg-slate-800">
+                  <Check className="h-4 w-4" /> Concluir edição
+                </button>
+              )}
               <button onClick={clearAll} className="flex items-center gap-1.5 rounded-xl px-3 py-2 text-sm text-slate-500 hover:bg-slate-100">
                 <Trash2 className="h-4 w-4" /> Limpar
               </button>
@@ -815,7 +836,8 @@ export default function TerritoryMap() {
               return (
                 <div key={t.id}>
                   <button
-                    onClick={() => setSelectedId(isSel ? null : t.id)}
+                    onClick={() => selectTerritory(t)}
+                    aria-pressed={isSel}
                     className={`flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-sm hover:bg-slate-100 ${
                       isSel ? "bg-slate-100 font-medium" : ""
                     }`}
@@ -830,6 +852,10 @@ export default function TerritoryMap() {
 
                   {isSel && (
                     <div className="mb-2 mt-1 rounded-lg bg-slate-50 px-3 py-2">
+                      <div className="mb-2 flex items-start gap-1.5 text-xs text-slate-700">
+                        <Pencil className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                        <span>Arraste os pontos no mapa para ajustar este território ao bairro ou trecho desejado. As alterações são aplicadas ao soltar cada ponto.</span>
+                      </div>
                       {sparse && (
                         <div className="mb-2 flex items-start gap-1.5 rounded-md bg-amber-50 px-2 py-1.5 text-[11px] leading-snug text-amber-700">
                           <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
