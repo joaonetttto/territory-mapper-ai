@@ -296,6 +296,7 @@ export default function TerritoryMap() {
   const selectTerritory = (territory: Territory) => {
     setSelectedId(territory.id);
     mapRef.current?.fitBounds(L.latLngBounds(territory.coords), {
+      animate: false,
       paddingTopLeft: [40, 110],
       paddingBottomRight: [330, 140],
       maxZoom: 18,
@@ -406,9 +407,10 @@ export default function TerritoryMap() {
         iconSize: [28, 28],
         iconAnchor: [14, 14],
       });
-      L.marker([c[1], c[0]], { icon, title: `Editar território ${t.number}` })
+      const numberMarker = L.marker([c[1], c[0]], { icon, title: `Editar território ${t.number}` })
         .addTo(layer)
         .on("click", () => { if (!isSelected) selectTerritory(t); });
+      numberMarker.getElement()?.setAttribute("aria-label", `Editar território ${t.number}`);
     });
   }, [territories, selectedId]);
 
@@ -459,11 +461,15 @@ export default function TerritoryMap() {
     if (selectedId == null) return;
     const t = territories.find((x) => x.id === selectedId);
     if (!t) return;
-    let editedCoords = t.coords.map((coord): LatLng => [...coord]);
+    const first = t.coords[0];
+    const last = t.coords[t.coords.length - 1];
+    const closed = first && last && first[0] === last[0] && first[1] === last[1];
+    const vertices = closed ? t.coords.slice(0, -1) : t.coords;
+    let editedCoords = vertices.map((coord): LatLng => [...coord]);
     const preview = L.polygon(editedCoords, {
       color: "#0f172a", weight: 3, fillOpacity: 0, interactive: false,
     }).addTo(layer);
-    t.coords.forEach((pt, idx) => {
+    vertices.forEach((pt, idx) => {
       const marker = L.marker(pt, {
         draggable: true,
         title: `Ponto ${idx + 1} do território ${t.number}`,

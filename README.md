@@ -1,44 +1,109 @@
-# Territory Mapper AI
+# Territory AI
 
-Quero criar uma aplicação web chamada Territory AI.
+Aplicação web para desenhar uma área no mapa, gerar subdivisões numeradas e ajustar manualmente seus limites. Indicada para organizar territórios de congregações, bairros e regiões, com ruas e pontos de referência do OpenStreetMap como apoio visual.
 
-O objetivo é permitir que o usuário desenhe no mapa um território principal (por exemplo, o território completo de uma congregação, bairro ou região) e, em seguida, gerar automaticamente subdivisões internas desse território.
+## Funcionalidades
 
-O MVP deve funcionar da seguinte forma:
+- Pesquisa de cidades e endereços com centralização do mapa.
+- Navegação livre, zoom e desenho do polígono principal por cliques.
+- Geração de subdivisões por diagramas de Voronoi, recortadas pela área desenhada.
+- Cores e numeração automática dos territórios.
+- Seleção pela lista lateral, pelo polígono ou pelo número no mapa.
+- Ajuste manual dos limites arrastando os pontos existentes; botão **Concluir edição** para sair da seleção.
+- Busca de ruas nomeadas e pontos de referência pela Overpass API, sem chave de API.
+- Uma consulta por geração sem cache; reutilização do último resultado bem-sucedido ao regenerar o mesmo polígono.
+- Distribuição de ruas e pontos de referência por território, atualizada após a edição dos limites.
+- Aviso quando não há ruas nomeadas e opção **Tentar novamente** em caso de falha na busca.
+- Nomes de ruas no zoom 15 ou superior e pontos de referência no zoom 16 ou superior, com controles independentes de visibilidade.
+- Exportação da área visível do mapa para PNG e PDF, incluindo os rótulos visíveis.
 
- O usuário pesquisa uma cidade ou endereço.
+## Tecnologias
 
- O mapa abre centralizado na localização pesquisada.
+| Tecnologia | Uso |
+| --- | --- |
+| React 19 + TypeScript | Interface e tipagem |
+| TanStack Start + TanStack Router | Estrutura da aplicação e rotas |
+| Vite | Desenvolvimento e compilação |
+| Tailwind CSS 4 + Lucide React | Estilos e ícones |
+| Leaflet | Mapa, polígonos, marcadores e edição por arraste |
+| Turf.js | Voronoi, recortes e atribuição espacial de ruas e referências |
+| OpenStreetMap + Nominatim + Overpass | Mapa base, pesquisa e dados geográficos |
+| html-to-image + jsPDF | Captura do mapa e arquivos exportados |
+| Bun | Instalação de dependências e execução dos comandos |
 
- O usuário pode navegar livremente pelo mapa.
+## Como rodar localmente
 
- O usuário desenha um polígono delimitando a área principal que deseja dividir.
+### Pré-requisitos
 
- Após finalizar o desenho, aparece um botão "Gerar Territórios".
+- [Bun](https://bun.sh/) instalado e atualizado.
+- Git para clonar o repositório.
+- Navegador moderno e conexão à internet para mapa, pesquisa e dados do OpenStreetMap.
 
- O usuário informa quantos territórios deseja gerar (ex.: 15, 20, 30).
+Clone este repositório usando a URL mostrada no botão **Code** do GitHub e abra a pasta clonada. Em seguida:
 
- O sistema divide apenas a área desenhada em territórios menores.
-
- Cada território recebe automaticamente:
-
- uma cor diferente;
-
- um número sequencial (1, 2, 3...).
-
- As subdivisões devem permanecer completamente dentro do polígono desenhado pelo usuário.
-
- O usuário pode selecionar qualquer território para editar manualmente seus limites.
-
- Deve existir zoom, arrastar mapa e seleção dos territórios.
-
- Ao finalizar, o usuário pode exportar o mapa em PNG e PDF.
-
-Utilize uma interface moderna, minimalista e semelhante ao Google Maps.
-
-O foco deste MVP é apenas gerar e editar os territórios no mapa.
-
-cd <repository-name>
-npm i
-npm run dev
+```bash
+bun install --frozen-lockfile
+bun run dev
 ```
+
+Abra o endereço informado no terminal pelo servidor de desenvolvimento. No ambiente de preview do Lovable, a aplicação é servida na porta 8080; localmente, utilize a porta indicada no terminal.
+
+O MVP atual não exige chave do Google Maps, configuração de banco de dados ou credenciais para Nominatim/Overpass. Os serviços externos precisam estar acessíveis pelo navegador.
+
+### Comandos disponíveis
+
+```bash
+bun run dev        # Servidor de desenvolvimento
+bun run build      # Compilação de produção
+bun run build:dev  # Compilação em modo development
+bun run preview    # Pré-visualização local da compilação
+bun run lint       # Análise estática com ESLint
+bun run format     # Formatação com Prettier
+```
+
+## Como usar
+
+1. Pesquise uma cidade ou endereço, ou navegue até a região desejada.
+2. Clique em **Desenhar Território** e marque pelo menos três pontos no mapa.
+3. Clique em **Concluir** para fechar a área principal.
+4. Clique em **Gerar Territórios**, informe a quantidade e confirme em **Gerar**.
+5. Aguarde a consulta de ruas e referências; uma falha nessa consulta não impede a edição dos territórios.
+6. Selecione, por exemplo, **Território 1** na lista. Arraste os pontos no mapa para ajustar o trecho e clique em **Concluir edição** quando terminar.
+7. Use **Ruas** e **Pontos de referência** para controlar os rótulos; aproxime o mapa para atingir os níveis de zoom necessários.
+8. Enquadre o mapa e clique em **Exportar**, no canto inferior esquerdo, escolhendo **PNG** ou **PDF** para iniciar o download.
+
+**Regenerar** cria novas subdivisões e substitui os ajustes manuais anteriores. **Limpar** remove a área e os territórios atuais.
+
+## Estrutura principal
+
+```text
+src/
+├── components/TerritoryMap.tsx  # Mapa, desenho, geração, edição e exportação
+├── lib/
+│   ├── overpass.ts             # Consulta de ruas e pontos de referência
+│   └── assignToTerritory.ts    # Distribuição espacial por território
+├── routes/
+│   ├── __root.tsx             # Layout principal
+│   └── index.tsx              # Entrada da aplicação e carregamento do mapa
+├── router.tsx                 # Configuração do roteador
+└── styles.css                 # Estilos globais e rótulos do mapa
+```
+
+## Limitações do MVP
+
+- Os dados ficam na sessão da página: não há contas, salvamento permanente nem recuperação dos territórios após recarregar.
+- O nome Territory AI não implica uso de um modelo de IA: a divisão atual é geométrica, com Voronoi e Turf.js.
+- A divisão não segue automaticamente ruas, bairros oficiais, população ou quantidade de casas. A edição manual serve para adequar o resultado ao trecho desejado.
+- Limites vizinhos não são sincronizados automaticamente durante o arraste; revise possíveis sobreposições, lacunas e pontos fora da área principal antes de exportar.
+- A quantidade final pode variar em áreas de geometria complexa; as cores são reutilizadas quando a paleta se esgota.
+- A cobertura do OpenStreetMap varia por região. Os serviços públicos podem ficar indisponíveis ou limitar consultas; não devem ser tratados como ilimitados.
+- O export captura o enquadramento atual, não toda a região fora da tela. Rótulos desligados ou ocultos pelo nível de zoom não aparecem no arquivo.
+- Downloads e captura podem depender das permissões do navegador e do carregamento das imagens do mapa.
+
+## Desenvolvimento e publicação
+
+O código pode ser editado no Lovable ou em um ambiente local. A configuração de compilação está em `vite.config.ts`, usando `@lovable.dev/vite-tanstack-config` com destino padrão Cloudflare. Não adicione uma segunda instância dos plugins já incluídos nessa configuração.
+
+Quando a sincronização Git estiver conectada no Lovable, os commits da branch sincronizada são enviados ao repositório. Confira a conexão em **Project settings → Git**. Salvar código no GitHub não publica automaticamente a aplicação.
+
+Os dados do mapa são do [OpenStreetMap](https://www.openstreetmap.org/copyright); mantenha a atribuição ao usar ou compartilhar mapas exportados.
