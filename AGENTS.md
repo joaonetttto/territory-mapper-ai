@@ -8,3 +8,5 @@
 > Commits you push to the connected branch sync back to Lovable and show up in
 > the editor, so keep the branch in a working state.
 <!-- LOVABLE:END -->
+
+- Keep road-network polygonization and whole-block grouping in the client-safe `src/lib/blockTerritories.ts`; generation must fail visibly rather than fall back to random cuts when mapped roads cannot support the requested division.

@@ -2,7 +2,7 @@ export type LatLng = [number, number];
 
 export type OsmStreet = { name: string; coords: LatLng[] };
 export type OsmPoi = { name: string; type: string; coords: LatLng };
-export type OsmData = { streets: OsmStreet[]; pois: OsmPoi[]; error?: boolean };
+export type OsmData = { streets: OsmStreet[]; pois: OsmPoi[]; roads?: { coords: LatLng[] }[]; error?: boolean };
 
 const HIGHWAYS =
   "motorway|trunk|primary|secondary|tertiary|residential|unclassified|living_street";
@@ -17,7 +17,7 @@ export async function fetchStreetsAndPOIs(boundaryCoords: LatLng[]): Promise<Osm
   const query = `
 [out:json][timeout:25];
 (
-  way["highway"~"^(${HIGHWAYS})$"]["name"](poly:"${poly}");
+  way["highway"~"^(${HIGHWAYS}|service|pedestrian)$"](poly:"${poly}");
   node["amenity"]["name"](poly:"${poly}");
   node["shop"]["name"](poly:"${poly}");
   node["tourism"]["name"](poly:"${poly}");
@@ -53,22 +53,26 @@ out skel qt;
     }
 
     const streets: OsmStreet[] = [];
+    const roads: { coords: LatLng[] }[] = [];
     const pois: OsmPoi[] = [];
 
     for (const el of elements) {
       const tags = el.tags;
-      if (!tags?.name) continue;
+      if (!tags) continue;
       const poiType = tags.amenity || tags.shop || tags.tourism || tags.leisure;
 
       if (el.type === "way" && tags.highway) {
         const coords = (el.nodes ?? [])
           .map((id: number) => nodes.get(id))
           .filter(Boolean) as LatLng[];
-        if (coords.length >= 2) streets.push({ name: tags.name, coords });
+        if (coords.length >= 2) {
+          if (tags.name) streets.push({ name: tags.name, coords });
+          if ((!tags.layer || tags.layer === "0") && (!tags.bridge || tags.bridge === "no") && (!tags.tunnel || tags.tunnel === "no")) roads.push({ coords });
+        }
         continue;
       }
 
-      if (poiType) {
+      if (poiType && tags.name) {
         let coords: LatLng | undefined;
         if (el.type === "node" && typeof el.lat === "number") coords = [el.lat, el.lon];
         else if (el.center) coords = [el.center.lat, el.center.lon];
@@ -76,7 +80,7 @@ out skel qt;
       }
     }
 
-    return { streets, pois };
+    return { streets, pois, roads };
   } catch {
     return { streets: [], pois: [], error: true };
   }

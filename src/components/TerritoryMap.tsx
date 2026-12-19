@@ -7,6 +7,7 @@ import { Search, Pencil, Sparkles, Download, FileImage, FileText, Trash2, Check,
 import { fetchStreetsAndPOIs } from "@/lib/overpass";
 import type { OsmData, OsmStreet } from "@/lib/overpass";
 import { assignStreetsAndPOIs } from "@/lib/assignToTerritory";
+import { splitByBlocks, insertVertex, openVertices } from "@/lib/blockTerritories";
 
 type LatLng = [number, number];
 type Territory = {
@@ -38,105 +39,6 @@ function toTurf(coords: LatLng[]) {
   const last = ring[ring.length - 1];
   if (first[0] !== last[0] || first[1] !== last[1]) ring.push(first);
   return turf.polygon([ring]);
-}
-
-// Convert turf polygon coords back
-function fromTurf(coords: number[][]): LatLng[] {
-  return coords.map(([lng, lat]) => [lat, lng] as LatLng);
-}
-
-// Generate N random points inside polygon using rejection sampling
-function randomPointsInPolygon(poly: ReturnType<typeof turf.polygon>, n: number): number[][] {
-  const bbox = turf.bbox(poly);
-  const points: number[][] = [];
-  let attempts = 0;
-  const maxAttempts = n * 500;
-  while (points.length < n && attempts < maxAttempts) {
-    const x = bbox[0] + Math.random() * (bbox[2] - bbox[0]);
-    const y = bbox[1] + Math.random() * (bbox[3] - bbox[1]);
-    const pt = turf.point([x, y]);
-    if (turf.booleanPointInPolygon(pt, poly)) points.push([x, y]);
-    attempts++;
-  }
-  return points;
-}
-
-// Lloyd's relaxation for more even distribution
-function relaxPoints(poly: ReturnType<typeof turf.polygon>, points: number[][], iterations = 3): number[][] {
-  const bbox = turf.bbox(poly);
-  const expand = 0.5;
-  const w = bbox[2] - bbox[0];
-  const h = bbox[3] - bbox[1];
-  const wbbox: [number, number, number, number] = [bbox[0] - w * expand, bbox[1] - h * expand, bbox[2] + w * expand, bbox[3] + h * expand];
-  let pts = points;
-  for (let it = 0; it < iterations; it++) {
-    const fc = turf.featureCollection(pts.map((p) => turf.point(p)));
-    const vor = turf.voronoi(fc, { bbox: wbbox });
-    if (!vor) break;
-    const next: number[][] = [];
-    vor.features.forEach((cell, idx) => {
-      if (!cell) { next.push(pts[idx]); return; }
-      try {
-        const clipped = turf.intersect(turf.featureCollection([cell as any, poly as any]));
-        if (!clipped) { next.push(pts[idx]); return; }
-        const c = turf.centroid(clipped);
-        next.push(c.geometry.coordinates);
-      } catch {
-        next.push(pts[idx]);
-      }
-    });
-    pts = next;
-  }
-  return pts;
-}
-
-function splitPolygon(coords: LatLng[], n: number): Territory[] {
-  const poly = toTurf(coords);
-  let seeds = randomPointsInPolygon(poly, n);
-  if (seeds.length < n) return [];
-  seeds = relaxPoints(poly, seeds, 4);
-
-  const bbox = turf.bbox(poly);
-  const w = bbox[2] - bbox[0];
-  const h = bbox[3] - bbox[1];
-  const wbbox: [number, number, number, number] = [bbox[0] - w, bbox[1] - h, bbox[2] + w, bbox[3] + h];
-  const fc = turf.featureCollection(seeds.map((p) => turf.point(p)));
-  const vor = turf.voronoi(fc, { bbox: wbbox });
-  if (!vor) return [];
-
-  const territories: Territory[] = [];
-  vor.features.forEach((cell, idx) => {
-    if (!cell) return;
-    try {
-      const clipped = turf.intersect(turf.featureCollection([cell as any, poly as any]));
-      if (!clipped) return;
-      const geom = clipped.geometry;
-      const rings = geom.type === "Polygon" ? [geom.coordinates[0]] : geom.coordinates.map((c: any) => c[0]);
-      rings.forEach((ring: number[][]) => {
-        territories.push({
-          id: territories.length + 1,
-          number: 0,
-          color: "",
-          coords: fromTurf(ring),
-        });
-      });
-    } catch {}
-  });
-
-  // Sort by centroid (top-left → bottom-right)
-  territories.sort((a, b) => {
-    const ca = turf.centroid(toTurf(a.coords)).geometry.coordinates;
-    const cb = turf.centroid(toTurf(b.coords)).geometry.coordinates;
-    if (Math.abs(ca[1] - cb[1]) > (bbox[3] - bbox[1]) * 0.05) return cb[1] - ca[1];
-    return ca[0] - cb[0];
-  });
-
-  territories.forEach((t, i) => {
-    t.id = i + 1;
-    t.number = i + 1;
-    t.color = colorFor(i);
-  });
-  return territories;
 }
 
 function escapeHtml(value: string) {
@@ -288,6 +190,8 @@ export default function TerritoryMap() {
   const [exportOpen, setExportOpen] = useState(false);
   const [osmLoading, setOsmLoading] = useState(false);
   const [osmError, setOsmError] = useState(false);
+  const [generationError, setGenerationError] = useState<string | null>(null);
+  const requestIdRef = useRef(0);
   const [osmData, setOsmData] = useState<OsmData | null>(null);
   const [showStreetLabels, setShowStreetLabels] = useState(true);
   const [showPoiLabels, setShowPoiLabels] = useState(true);
@@ -461,10 +365,7 @@ export default function TerritoryMap() {
     if (selectedId == null) return;
     const t = territories.find((x) => x.id === selectedId);
     if (!t) return;
-    const first = t.coords[0];
-    const last = t.coords[t.coords.length - 1];
-    const closed = first && last && first[0] === last[0] && first[1] === last[1];
-    const vertices = closed ? t.coords.slice(0, -1) : t.coords;
+    const vertices = openVertices(t.coords);
     let editedCoords = vertices.map((coord): LatLng => [...coord]);
     const preview = L.polygon(editedCoords, {
       color: "#0f172a", weight: 3, fillOpacity: 0, interactive: false,
@@ -480,6 +381,7 @@ export default function TerritoryMap() {
           iconAnchor: [7, 7],
         }),
       }).addTo(layer);
+      marker.getElement()?.setAttribute("aria-label", `Ponto ${idx + 1} do território ${t.number}`);
       marker.on("drag", (e: L.LeafletEvent) => {
         const ll = (e.target as L.Marker).getLatLng();
         editedCoords = editedCoords.map((coord, i) => i === idx ? [ll.lat, ll.lng] : coord);
@@ -492,9 +394,26 @@ export default function TerritoryMap() {
         });
       });
     });
+    vertices.forEach((pt, edge) => {
+      const next = vertices[(edge + 1) % vertices.length];
+      const title = `Adicionar ponto após o ponto ${edge + 1} do território ${t.number}`;
+      const marker = L.marker([(pt[0] + next[0]) / 2, (pt[1] + next[1]) / 2], {
+        title,
+        icon: L.divIcon({ className: "vertex-handle", html: '<div class="vh vh-add">+</div>', iconSize: [18, 18], iconAnchor: [9, 9] }),
+      }).addTo(layer);
+      marker.getElement()?.setAttribute("aria-label", title);
+      marker.on("click", (event) => {
+        L.DomEvent.stopPropagation(event);
+        setTerritories((prev) => prev.map((territory) => territory.id === t.id
+          ? { ...territory, coords: insertVertex(territory.coords, edge) } : territory));
+      });
+    });
   }, [selectedId, territories, osmData]);
 
   const startDraw = () => {
+    requestIdRef.current++;
+    setOsmLoading(false);
+    setGenerationError(null);
     setMode("drawing");
     setDrawPoints([]);
     setBoundary(null);
@@ -519,6 +438,8 @@ export default function TerritoryMap() {
   };
 
   const clearAll = () => {
+    requestIdRef.current++;
+    setGenerationError(null);
     setBoundary(null);
     setTerritories([]);
     setDrawPoints([]);
@@ -530,25 +451,15 @@ export default function TerritoryMap() {
   };
 
   const generate = async () => {
-    if (!boundary) return;
-    const t = splitPolygon(boundary, genCount);
-    setTerritories(t);
-    setShowGenDialog(false);
-    setSelectedId(null);
-    if (!t.length) return;
-
-    // Reuse cached Overpass data when the boundary hasn't changed
-    const cached = osmCacheRef.current;
-    if (cached.data && cached.boundary && JSON.stringify(boundary) === JSON.stringify(cached.boundary)) {
-      setOsmData(cached.data);
-      setTerritories(assignStreetsAndPOIs(t, cached.data));
-      return;
-    }
-
-    setOsmData(null);
-    setOsmLoading(true);
+    if (!boundary || osmLoading) return;
+    const requestId = ++requestIdRef.current;
+    setGenerationError(null);
     setOsmError(false);
-    const data = await fetchStreetsAndPOIs(boundary);
+    setOsmLoading(true);
+    const cached = osmCacheRef.current;
+    const data = cached.data && JSON.stringify(boundary) === JSON.stringify(cached.boundary)
+      ? cached.data : await fetchStreetsAndPOIs(boundary);
+    if (requestId !== requestIdRef.current) return;
     setOsmLoading(false);
     if (data.error) {
       setOsmError(true);
@@ -556,14 +467,26 @@ export default function TerritoryMap() {
     }
     osmCacheRef.current = { boundary, data };
     setOsmData(data);
-    setTerritories(assignStreetsAndPOIs(t, data));
+    const result = splitByBlocks(boundary, data.roads ?? data.streets, genCount);
+    if (result.error) {
+      setGenerationError(result.error);
+      return;
+    }
+    const generated = result.coords.map((coords, i): Territory => ({
+      id: i + 1, number: i + 1, color: colorFor(i), coords,
+    }));
+    setTerritories(assignStreetsAndPOIs(generated, data));
+    setSelectedId(null);
+    setShowGenDialog(false);
   };
 
   const retryFetchOSM = async () => {
-    if (!boundary) return;
+    if (!boundary || osmLoading) return;
+    const requestId = ++requestIdRef.current;
     setOsmLoading(true);
     setOsmError(false);
     const data = await fetchStreetsAndPOIs(boundary);
+    if (requestId !== requestIdRef.current) return;
     setOsmLoading(false);
     if (data.error) {
       setOsmError(true);
@@ -860,7 +783,7 @@ export default function TerritoryMap() {
                     <div className="mb-2 mt-1 rounded-lg bg-slate-50 px-3 py-2">
                       <div className="mb-2 flex items-start gap-1.5 text-xs text-slate-700">
                         <Pencil className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-                        <span>Arraste os pontos no mapa para ajustar este território ao bairro ou trecho desejado. As alterações são aplicadas ao soltar cada ponto.</span>
+                        <span>Clique nos sinais + entre os pontos para adicionar um ponto e arraste-o para desenhar melhor o limite. As alterações são aplicadas ao soltar cada ponto.</span>
                       </div>
                       {sparse && (
                         <div className="mb-2 flex items-start gap-1.5 rounded-md bg-amber-50 px-2 py-1.5 text-[11px] leading-snug text-amber-700">
@@ -916,13 +839,14 @@ export default function TerritoryMap() {
         <div className="fixed inset-0 z-[1000] grid place-items-center bg-slate-900/40 backdrop-blur-sm">
           <div className="w-[380px] rounded-2xl bg-white p-6 shadow-2xl">
             <div className="mb-1 text-lg font-semibold text-slate-900">Gerar Territórios</div>
-            <div className="mb-5 text-sm text-slate-500">Quantas subdivisões deseja criar dentro da área desenhada?</div>
+            <div className="mb-5 text-sm text-slate-500">Quantos territórios deseja criar agrupando quadras inteiras? Os limites seguem as ruas mapeadas, sem cortes aleatórios.</div>
             <input
               type="number"
-              min={2}
+              aria-label="Quantidade de territórios"
+              min={1}
               max={200}
               value={genCount}
-              onChange={(e) => setGenCount(Math.max(2, Math.min(200, parseInt(e.target.value) || 2)))}
+              onChange={(e) => setGenCount(Math.max(1, Math.min(200, parseInt(e.target.value) || 1)))}
               className="w-full rounded-xl border border-slate-200 px-4 py-3 text-lg font-medium text-slate-900 focus:border-slate-900 focus:outline-none"
             />
             <div className="mt-3 flex flex-wrap gap-1.5">
@@ -936,11 +860,17 @@ export default function TerritoryMap() {
                 </button>
               ))}
             </div>
+            {osmLoading && <p role="status" className="mt-4 text-xs text-slate-600">Buscando ruas para identificar as quadras…</p>}
+            {generationError && <p role="alert" className="mt-4 rounded-lg bg-amber-50 p-3 text-xs text-amber-800">{generationError}</p>}
+            {osmError && <div role="alert" className="mt-4 text-xs text-amber-800">
+              Não foi possível buscar dados do OpenStreetMap. Sem ruas, não geramos cortes aleatórios.
+              <button onClick={generate} disabled={osmLoading} className="ml-1 underline">Tentar novamente</button>
+            </div>}
             <div className="mt-6 flex justify-end gap-2">
-              <button onClick={() => setShowGenDialog(false)} className="rounded-xl px-4 py-2 text-sm text-slate-600 hover:bg-slate-100">
+              <button onClick={() => { requestIdRef.current++; setOsmLoading(false); setShowGenDialog(false); }} className="rounded-xl px-4 py-2 text-sm text-slate-600 hover:bg-slate-100">
                 Cancelar
               </button>
-              <button onClick={generate} className="flex items-center gap-1.5 rounded-xl bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800">
+              <button onClick={generate} disabled={osmLoading} className="flex items-center gap-1.5 rounded-xl bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800 disabled:opacity-50">
                 <Sparkles className="h-4 w-4" /> Gerar
               </button>
             </div>

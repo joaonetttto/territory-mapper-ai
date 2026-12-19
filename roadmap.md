@@ -1,5 +1,5 @@
 # Tarefas atuais
 
-- [x] Conferir seleção e arraste dos pontos dos territórios no navegador.
-- [x] Completar o README com execução, funcionalidades, tecnologias e limitações.
-- [x] Aplicar a atualização obrigatória de segurança e verificar o projeto.
+- [ ] Permitir adicionar e arrastar pontos entre os vértices de um território.
+- [ ] Gerar subdivisões com limites nas ruas e agrupar quadras inteiras, com aviso quando os dados forem insuficientes.
+- [ ] Verificar a geração por quadras, edição e reaproveitamento da consulta no mapa e nos testes.
