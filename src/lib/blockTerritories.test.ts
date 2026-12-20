@@ -44,10 +44,27 @@ describe("whole-block territories", () => {
       expect(intersection ? turf.area(intersection) : 0).toBeLessThan(0.01);
     }
   });
-  it("does not generate random cuts when too few blocks are mapped", () => {
+  it("reaches the exact requested count, cutting only the missing subdivisions", () => {
+    const result = splitByBlocks(boundary, roads, 8);
+    expect(result.error).toBeUndefined();
+    expect(result.coords).toHaveLength(8);
+    expect(result.cutCount).toBe(2);
+    expect(splitByBlocks(boundary, roads, 3).cutCount).toBe(0);
+    const area = result.coords.reduce((sum, coords) => sum + turf.area(polygon(coords)), 0);
+    expect(area / turf.area(polygon(boundary))).toBeCloseTo(1, 6);
+  });
+  it("uses reproducible cuts when no closed street blocks are available", () => {
     const result = splitByBlocks(boundary, [], 3);
-    expect(result.coords).toEqual([]);
-    expect(result.error).toContain("no máximo 1");
+    expect(result.error).toBeUndefined();
+    expect(result.coords).toHaveLength(3);
+    expect(result.cutCount).toBe(2);
+    expect(result).toEqual(splitByBlocks(boundary, [], 3));
+  });
+  it("can merge along partial edges left by a previous merge", () => {
+    const result = splitByBlocks(boundary, roads, 2);
+    expect(result.error).toBeUndefined();
+    expect(result.coords).toHaveLength(2);
+    expect(result.cutCount).toBe(0);
   });
   it("produces the same grouping on regeneration", () => {
     expect(splitByBlocks(boundary, roads, 3)).toEqual(splitByBlocks(boundary, roads, 3));

@@ -9,4 +9,4 @@
 > the editor, so keep the branch in a working state.
 <!-- LOVABLE:END -->
 
-- Keep road-network polygonization and whole-block grouping in the client-safe `src/lib/blockTerritories.ts`; generation must fail visibly rather than fall back to random cuts when mapped roads cannot support the requested division.
+- Keep road-network polygonization and whole-block grouping in the client-safe `src/lib/blockTerritories.ts`; use deterministic cuts only when there are fewer mapped blocks than requested, disclose these cuts, and never fall back to random Voronoi generation.

@@ -191,6 +191,7 @@ export default function TerritoryMap() {
   const [osmLoading, setOsmLoading] = useState(false);
   const [osmError, setOsmError] = useState(false);
   const [generationError, setGenerationError] = useState<string | null>(null);
+  const [generationNotice, setGenerationNotice] = useState<string | null>(null);
   const requestIdRef = useRef(0);
   const [osmData, setOsmData] = useState<OsmData | null>(null);
   const [showStreetLabels, setShowStreetLabels] = useState(true);
@@ -414,6 +415,7 @@ export default function TerritoryMap() {
     requestIdRef.current++;
     setOsmLoading(false);
     setGenerationError(null);
+    setGenerationNotice(null);
     setMode("drawing");
     setDrawPoints([]);
     setBoundary(null);
@@ -440,6 +442,7 @@ export default function TerritoryMap() {
   const clearAll = () => {
     requestIdRef.current++;
     setGenerationError(null);
+    setGenerationNotice(null);
     setBoundary(null);
     setTerritories([]);
     setDrawPoints([]);
@@ -476,6 +479,9 @@ export default function TerritoryMap() {
       id: i + 1, number: i + 1, color: colorFor(i), coords,
     }));
     setTerritories(assignStreetsAndPOIs(generated, data));
+    setGenerationNotice(result.cutCount
+      ? `Foram necessários ${result.cutCount} cortes em quadras/áreas para atingir exatamente ${genCount} territórios. Os demais limites seguem as ruas mapeadas.`
+      : `${genCount} territórios gerados agrupando quadras inteiras, com limites nas ruas mapeadas.`);
     setSelectedId(null);
     setShowGenDialog(false);
   };
@@ -579,6 +585,7 @@ export default function TerritoryMap() {
   return (
     <div className="relative h-screen w-screen overflow-hidden bg-background">
       <div ref={mapEl} className="absolute inset-0 z-0" />
+      {generationNotice && <div role="status" className="absolute left-4 top-24 z-[500] max-w-xs rounded-xl bg-white/95 p-3 text-xs text-slate-700 shadow-lg backdrop-blur-sm">{generationNotice}</div>}
 
       {/* Top bar */}
       <div className="pointer-events-none absolute inset-x-0 top-0 z-[500] flex items-start justify-between gap-3 p-4">
@@ -839,7 +846,7 @@ export default function TerritoryMap() {
         <div className="fixed inset-0 z-[1000] grid place-items-center bg-slate-900/40 backdrop-blur-sm">
           <div className="w-[380px] rounded-2xl bg-white p-6 shadow-2xl">
             <div className="mb-1 text-lg font-semibold text-slate-900">Gerar Territórios</div>
-            <div className="mb-5 text-sm text-slate-500">Quantos territórios deseja criar agrupando quadras inteiras? Os limites seguem as ruas mapeadas, sem cortes aleatórios.</div>
+            <div className="mb-5 text-sm text-slate-500">A divisão prioriza as ruas e quadras inteiras. Quadras só serão cortadas se necessário para atingir a quantidade exata escolhida.</div>
             <input
               type="number"
               aria-label="Quantidade de territórios"
@@ -863,7 +870,7 @@ export default function TerritoryMap() {
             {osmLoading && <p role="status" className="mt-4 text-xs text-slate-600">Buscando ruas para identificar as quadras…</p>}
             {generationError && <p role="alert" className="mt-4 rounded-lg bg-amber-50 p-3 text-xs text-amber-800">{generationError}</p>}
             {osmError && <div role="alert" className="mt-4 text-xs text-amber-800">
-              Não foi possível buscar dados do OpenStreetMap. Sem ruas, não geramos cortes aleatórios.
+              Não foi possível buscar dados do OpenStreetMap. Tente novamente para gerar com apoio das ruas reais.
               <button onClick={generate} disabled={osmLoading} className="ml-1 underline">Tentar novamente</button>
             </div>}
             <div className="mt-6 flex justify-end gap-2">

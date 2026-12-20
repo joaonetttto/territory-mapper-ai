@@ -1,5 +1,5 @@
 # Tarefas atuais
 
-- [ ] Permitir adicionar e arrastar pontos entre os vértices de um território.
-- [ ] Gerar subdivisões com limites nas ruas e agrupar quadras inteiras, com aviso quando os dados forem insuficientes.
-- [ ] Verificar a geração por quadras, edição e reaproveitamento da consulta no mapa e nos testes.
+- [x] Permitir adicionar e arrastar pontos entre os vértices de um território.
+- [x] Gerar subdivisões com limites nas ruas e agrupar quadras inteiras; atingir a quantidade exata com cortes apenas quando necessários e avisar o usuário.
+- [x] Verificar a geração por quadras, edição e reaproveitamento da consulta no mapa e nos testes.

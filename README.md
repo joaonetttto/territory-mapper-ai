@@ -6,10 +6,11 @@ Aplicação web para desenhar uma área no mapa, gerar subdivisões numeradas e 
 
 - Pesquisa de cidades e endereços com centralização do mapa.
 - Navegação livre, zoom e desenho do polígono principal por cliques.
-- Geração de subdivisões por diagramas de Voronoi, recortadas pela área desenhada.
+- Geração baseada na rede de ruas: identificação de áreas fechadas/quadras e agrupamento de quadras vizinhas dentro do contorno.
+- Quantidade exata de territórios: cortes geométricos determinísticos somente quando há menos quadras identificadas que a quantidade solicitada, com aviso no mapa.
 - Cores e numeração automática dos territórios.
 - Seleção pela lista lateral, pelo polígono ou pelo número no mapa.
-- Ajuste manual dos limites arrastando os pontos existentes; botão **Concluir edição** para sair da seleção.
+- Ajuste manual dos limites arrastando os pontos; clique nos sinais **+** entre os pontos para adicionar novos vértices e use **Concluir edição** para sair da seleção.
 - Busca de ruas nomeadas e pontos de referência pela Overpass API, sem chave de API.
 - Uma consulta por geração sem cache; reutilização do último resultado bem-sucedido ao regenerar o mesmo polígono.
 - Distribuição de ruas e pontos de referência por território, atualizada após a edição dos limites.
@@ -26,7 +27,7 @@ Aplicação web para desenhar uma área no mapa, gerar subdivisões numeradas e 
 | Vite | Desenvolvimento e compilação |
 | Tailwind CSS 4 + Lucide React | Estilos e ícones |
 | Leaflet | Mapa, polígonos, marcadores e edição por arraste |
-| Turf.js | Voronoi, recortes e atribuição espacial de ruas e referências |
+| Turf.js | Poligonização da rede viária, união de quadras, recortes e atribuição espacial |
 | OpenStreetMap + Nominatim + Overpass | Mapa base, pesquisa e dados geográficos |
 | html-to-image + jsPDF | Captura do mapa e arquivos exportados |
 | Bun | Instalação de dependências e execução dos comandos |
@@ -58,6 +59,7 @@ bun run build      # Compilação de produção
 bun run build:dev  # Compilação em modo development
 bun run preview    # Pré-visualização local da compilação
 bun run lint       # Análise estática com ESLint
+bun run test       # Testes da geração e edição (até dois workers)
 bun run format     # Formatação com Prettier
 ```
 
@@ -67,8 +69,8 @@ bun run format     # Formatação com Prettier
 2. Clique em **Desenhar Território** e marque pelo menos três pontos no mapa.
 3. Clique em **Concluir** para fechar a área principal.
 4. Clique em **Gerar Territórios**, informe a quantidade e confirme em **Gerar**.
-5. Aguarde a consulta de ruas e referências; uma falha nessa consulta não impede a edição dos territórios.
-6. Selecione, por exemplo, **Território 1** na lista. Arraste os pontos no mapa para ajustar o trecho e clique em **Concluir edição** quando terminar.
+5. Aguarde a consulta de ruas e referências. Em caso de falha, use **Tentar novamente**; territórios anteriores não são apagados. Um aviso informa se foram necessários cortes para atingir a quantidade pedida.
+6. Selecione, por exemplo, **Território 1** na lista. Clique em **+** para criar pontos adicionais, arraste os pontos para ajustar o trecho e clique em **Concluir edição** quando terminar.
 7. Use **Ruas** e **Pontos de referência** para controlar os rótulos; aproxime o mapa para atingir os níveis de zoom necessários.
 8. Enquadre o mapa e clique em **Exportar**, no canto inferior esquerdo, escolhendo **PNG** ou **PDF** para iniciar o download.
 
@@ -81,6 +83,8 @@ src/
 ├── components/TerritoryMap.tsx  # Mapa, desenho, geração, edição e exportação
 ├── lib/
 │   ├── overpass.ts             # Consulta de ruas e pontos de referência
+│   ├── blockTerritories.ts     # Rede viária, agrupamento de quadras e novos pontos
+│   ├── blockTerritories.test.ts # Testes das regras de geração e edição
 │   └── assignToTerritory.ts    # Distribuição espacial por território
 ├── routes/
 │   ├── __root.tsx             # Layout principal
@@ -92,10 +96,11 @@ src/
 ## Limitações do MVP
 
 - Os dados ficam na sessão da página: não há contas, salvamento permanente nem recuperação dos territórios após recarregar.
-- O nome Territory AI não implica uso de um modelo de IA: a divisão atual é geométrica, com Voronoi e Turf.js.
-- A divisão não segue automaticamente ruas, bairros oficiais, população ou quantidade de casas. A edição manual serve para adequar o resultado ao trecho desejado.
+- O nome Territory AI não implica uso de um modelo de IA: a divisão usa algoritmos geográficos com Turf.js.
+- As quadras são inferidas de áreas fechadas pela rede viária e pelo contorno desenhado, não de um cadastro oficial. Ruas sem nome também ajudam na geração; pontes, túneis e vias em outros níveis são desconsiderados como limites de quadras.
+- A divisão não considera bairros oficiais, população ou quantidade de casas. Se não houver quadras suficientes, algumas áreas serão cortadas para atingir a quantidade escolhida. O contorno desenhado também pode cortar quadras na borda.
 - Limites vizinhos não são sincronizados automaticamente durante o arraste; revise possíveis sobreposições, lacunas e pontos fora da área principal antes de exportar.
-- A quantidade final pode variar em áreas de geometria complexa; as cores são reutilizadas quando a paleta se esgota.
+- Áreas muito complexas (mais de 3.000 segmentos de vias/contorno), redes incompletas ou polígonos com buracos podem exigir um contorno menor ou ajustado. O aplicativo avisa quando não consegue gerar áreas conectadas na quantidade exata; não remove partes silenciosamente. As cores são reutilizadas quando a paleta se esgota.
 - A cobertura do OpenStreetMap varia por região. Os serviços públicos podem ficar indisponíveis ou limitar consultas; não devem ser tratados como ilimitados.
 - O export captura o enquadramento atual, não toda a região fora da tela. Rótulos desligados ou ocultos pelo nível de zoom não aparecem no arquivo.
 - Downloads e captura podem depender das permissões do navegador e do carregamento das imagens do mapa.

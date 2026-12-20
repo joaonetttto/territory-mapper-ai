@@ -55,14 +55,25 @@ function nodeSegments(segments: Segment[]) {
   }
 }
 
-function edgeKeys(poly: Polygon) {
-  const ring = poly.geometry.coordinates[0];
-  return new Set(ring.slice(1).map((b, i) => [key(ring[i]), key(b)].sort().join("|")));
+function splitClosedArea(poly: Polygon): Polygon[] | null {
+  const [west, south, east, north] = turf.bbox(poly);
+  const axes = east - west >= north - south ? [0, 1] : [1, 0];
+  for (const axis of axes) for (const fraction of [0.5, 0.4, 0.6, 0.25, 0.75, 0.1, 0.9]) {
+    const cut = axis === 0 ? west + (east - west) * fraction : south + (north - south) * fraction;
+    const boxes: [number, number, number, number][] = axis === 0
+      ? [[west, south, cut, north], [cut, south, east, north]]
+      : [[west, south, east, cut], [west, cut, east, north]];
+    const pieces = boxes.map((box) => turf.intersect(turf.featureCollection([poly, turf.bboxPolygon(box)])));
+    if (pieces.every((piece) => piece && piece.geometry.type === "Polygon" && piece.geometry.coordinates.length === 1 && turf.area(piece) > turf.area(poly) * 0.001)) {
+      return pieces as Polygon[];
+    }
+  }
+  return null;
 }
 
-/** Boundaries are road segments, never generated straight cuts through a block. */
+/** Use whole mapped blocks first; split only if there are fewer blocks than requested. */
 export function splitByBlocks(boundary: LatLng[], roads: { coords: LatLng[] }[], count: number): {
-  coords: LatLng[][]; error?: string;
+  coords: LatLng[][]; error?: string; cutCount?: number;
 } {
   try {
     const vertices = openVertices(boundary);
@@ -106,17 +117,28 @@ export function splitByBlocks(boundary: LatLng[], roads: { coords: LatLng[] }[],
         Math.abs(groups.reduce((sum, face) => sum + turf.area(face), 0) - turf.area(outer)) > turf.area(outer) * 0.001) {
       return { coords: [], error: "As ruas mapeadas não formam uma divisão completa desta área. Ajuste o contorno ou escolha uma área menor." };
     }
-    if (groups.length < count) return {
-      coords: [], error: `Foram identificadas ${groups.length} quadras/áreas fechadas. Peça no máximo ${groups.length} territórios ou amplie o contorno; nenhuma quadra foi cortada.`,
-    };
+    let cutCount = 0;
+    while (groups.length < count) {
+      const order = groups.map((poly, index) => ({ index, area: turf.area(poly) }))
+        .sort((a, b) => b.area - a.area || a.index - b.index);
+      let split = false;
+      for (const { index } of order) {
+        const pieces = splitClosedArea(groups[index]);
+        if (!pieces) continue;
+        groups.splice(index, 1, ...pieces);
+        cutCount++;
+        split = true;
+        break;
+      }
+      if (!split) return { coords: [], error: "Esta geometria não permite atingir a quantidade exata com áreas conectadas. Ajuste o contorno ou reduza a quantidade." };
+    }
     // Merge adjacent whole blocks, deterministically preferring the smallest groups.
     while (groups.length > count) {
       const order = groups.map((poly, index) => ({ index, area: turf.area(poly) }))
         .sort((a, b) => a.area - b.area || a.index - b.index);
       let merged = false;
       for (const { index: i } of order) {
-        const edgesA = edgeKeys(groups[i]);
-        const neighbors = order.filter(({ index: j }) => j !== i && [...edgeKeys(groups[j])].some((edge) => edgesA.has(edge)));
+        const neighbors = order.filter(({ index: j }) => j !== i && turf.lineOverlap(groups[i], groups[j]).features.length > 0);
         for (const { index: j } of neighbors) {
           const union = turf.union(turf.featureCollection([groups[i], groups[j]]));
           if (!union || union.geometry.type !== "Polygon" || union.geometry.coordinates.length !== 1) continue;
@@ -133,7 +155,7 @@ export function splitByBlocks(boundary: LatLng[], roads: { coords: LatLng[] }[],
       const ca = turf.centroid(a).geometry.coordinates, cb = turf.centroid(b).geometry.coordinates;
       return cb[1] - ca[1] || ca[0] - cb[0];
     });
-    return { coords: groups.map((poly) => poly.geometry.coordinates[0].map(([lng, lat]): LatLng => [lat, lng])) };
+    return { coords: groups.map((poly) => poly.geometry.coordinates[0].map(([lng, lat]): LatLng => [lat, lng])), cutCount };
   } catch {
     return { coords: [], error: "Não foi possível identificar quadras nesta área. Ajuste o contorno e tente novamente." };
   }
