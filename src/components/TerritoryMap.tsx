@@ -3,11 +3,12 @@ import L from "leaflet";
 import * as turf from "@turf/turf";
 import { toPng } from "html-to-image";
 import jsPDF from "jspdf";
-import { Search, Pencil, Sparkles, Download, FileImage, FileText, Trash2, Check, X, MousePointer2, AlertTriangle, Loader2, MapPin, RefreshCw, Route } from "lucide-react";
+import { Search, Pencil, Sparkles, Download, FileImage, FileText, Trash2, Check, X, MousePointer2, AlertTriangle, Loader2, MapPin, RefreshCw, Route, Undo2 } from "lucide-react";
 import { fetchStreetsAndPOIs } from "@/lib/overpass";
 import type { OsmData, OsmStreet } from "@/lib/overpass";
 import { assignStreetsAndPOIs } from "@/lib/assignToTerritory";
 import { splitByBlocks, insertVertex, openVertices } from "@/lib/blockTerritories";
+import { undoDrawingPoint } from "@/lib/drawingPoints";
 
 type LatLng = [number, number];
 type Territory = {
@@ -647,6 +648,15 @@ export default function TerritoryMap() {
                   ? `Clique para adicionar pontos (${drawPoints.length}/3 mín.)`
                   : `${drawPoints.length} pontos — clique em Concluir`}
               </div>
+              <button
+                onClick={() => setDrawPoints(undoDrawingPoint)}
+                disabled={drawPoints.length === 0}
+                aria-label="Desfazer último ponto"
+                title="Desfazer último ponto"
+                className="flex items-center gap-1.5 rounded-xl px-3 py-2 text-sm text-slate-700 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                <Undo2 className="h-4 w-4" /> Voltar
+              </button>
               <button
                 onClick={finishDraw}
                 disabled={drawPoints.length < 3}
