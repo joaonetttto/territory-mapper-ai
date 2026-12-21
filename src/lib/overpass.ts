@@ -2,7 +2,7 @@ export type LatLng = [number, number];
 
 export type OsmStreet = { name: string; coords: LatLng[] };
 export type OsmPoi = { name: string; type: string; coords: LatLng };
-export type OsmData = { streets: OsmStreet[]; pois: OsmPoi[]; roads?: { coords: LatLng[] }[]; error?: boolean };
+export type OsmData = { streets: OsmStreet[]; pois: OsmPoi[]; roads?: { coords: LatLng[] }[]; error?: boolean; errorMessage?: string };
 
 const HIGHWAYS =
   "motorway|trunk|primary|secondary|tertiary|residential|unclassified|living_street";
@@ -11,7 +11,7 @@ function toPolyString(boundary: LatLng[]): string {
   return boundary.map(([lat, lng]) => `${lat.toFixed(6)} ${lng.toFixed(6)}`).join(" ");
 }
 
-export async function fetchStreetsAndPOIs(boundaryCoords: LatLng[]): Promise<OsmData> {
+async function fetchFromEndpoint(boundaryCoords: LatLng[], endpoint: string): Promise<OsmData> {
   if (!boundaryCoords || boundaryCoords.length < 3) return { streets: [], pois: [], error: true };
   const poly = toPolyString(boundaryCoords);
   const query = `
@@ -27,23 +27,25 @@ export async function fetchStreetsAndPOIs(boundaryCoords: LatLng[]): Promise<Osm
   way["tourism"]["name"](poly:"${poly}");
   way["leisure"]["name"](poly:"${poly}");
 );
-out tags center;
->;
-out skel qt;
+out body geom;
 `;
 
+  let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 30000);
-    const res = await fetch("https://overpass-api.de/api/interpreter", {
+    timer = setTimeout(() => controller.abort(), 30000);
+    const res = await fetch(endpoint, {
       method: "POST",
-      body: query,
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ data: query }).toString(),
       signal: controller.signal,
     });
-    clearTimeout(timer);
-    if (!res.ok) return { streets: [], pois: [], error: true };
+    if (!res.ok) return { streets: [], pois: [], error: true, errorMessage: res.status === 429
+      ? "O serviço de ruas está recebendo muitas consultas. Aguarde um pouco e tente novamente."
+      : "O serviço de ruas está temporariamente indisponível. Seu desenho foi mantido; tente novamente." };
     const json = await res.json();
-    const elements: any[] = json?.elements ?? [];
+    if (json?.remark || !Array.isArray(json?.elements)) return { streets: [], pois: [], error: true, errorMessage: "O serviço não concluiu a consulta de ruas. Tente novamente ou desenhe uma área menor." };
+    const elements: any[] = json.elements;
 
     const nodes = new Map<number, LatLng>();
     for (const el of elements) {
@@ -62,7 +64,10 @@ out skel qt;
       const poiType = tags.amenity || tags.shop || tags.tourism || tags.leisure;
 
       if (el.type === "way" && tags.highway) {
-        const coords = (el.nodes ?? [])
+        const coords: LatLng[] = Array.isArray(el.geometry)
+          ? el.geometry.filter((point: any) => Number.isFinite(point?.lat) && Number.isFinite(point?.lon))
+            .map((point: any): LatLng => [point.lat, point.lon])
+          : (el.nodes ?? [])
           .map((id: number) => nodes.get(id))
           .filter(Boolean) as LatLng[];
         if (coords.length >= 2) {
@@ -76,12 +81,23 @@ out skel qt;
         let coords: LatLng | undefined;
         if (el.type === "node" && typeof el.lat === "number") coords = [el.lat, el.lon];
         else if (el.center) coords = [el.center.lat, el.center.lon];
+        else if (el.bounds) coords = [(el.bounds.minlat + el.bounds.maxlat) / 2, (el.bounds.minlon + el.bounds.maxlon) / 2];
         if (coords) pois.push({ name: tags.name, type: String(poiType), coords });
       }
     }
 
     return { streets, pois, roads };
   } catch {
-    return { streets: [], pois: [], error: true };
+    return { streets: [], pois: [], error: true, errorMessage: "Não foi possível concluir a busca de ruas. Verifique sua conexão e tente novamente; seu desenho foi mantido." };
+  } finally {
+    if (timer) clearTimeout(timer);
   }
+}
+
+export async function fetchStreetsAndPOIs(boundaryCoords: LatLng[]): Promise<OsmData> {
+  if (!boundaryCoords || boundaryCoords.length < 3) return { streets: [], pois: [], error: true };
+  const primary = await fetchFromEndpoint(boundaryCoords, "https://overpass-api.de/api/interpreter");
+  if (!primary.error) return primary;
+  // The owner authorized this destination for the drawn boundary only.
+  return fetchFromEndpoint(boundaryCoords, "https://overpass.kumi.systems/api/interpreter");
 }

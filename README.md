@@ -12,7 +12,7 @@ Aplicação web para desenhar uma área no mapa, gerar subdivisões numeradas e 
 - Seleção pela lista lateral, pelo polígono ou pelo número no mapa.
 - Ajuste manual dos limites arrastando os pontos; clique nos sinais **+** entre os pontos para adicionar novos vértices e use **Concluir edição** para sair da seleção.
 - Busca de ruas nomeadas e pontos de referência pela Overpass API, sem chave de API.
-- Uma consulta por geração sem cache; reutilização do último resultado bem-sucedido ao regenerar o mesmo polígono.
+- Uma consulta ao servidor principal por geração sem cache; se falhar, uma tentativa no servidor alternativo autorizado (`overpass.kumi.systems`). O último resultado bem-sucedido é reutilizado ao regenerar o mesmo polígono, sem novas consultas por território.
 - Distribuição de ruas e pontos de referência por território, atualizada após a edição dos limites.
 - Aviso quando não há ruas nomeadas e opção **Tentar novamente** em caso de falha na busca.
 - Nomes de ruas no zoom 15 ou superior e pontos de referência no zoom 16 ou superior, com controles independentes de visibilidade.
@@ -101,7 +101,7 @@ src/
 - A divisão não considera bairros oficiais, população ou quantidade de casas. Se não houver quadras suficientes, algumas áreas serão cortadas para atingir a quantidade escolhida. O contorno desenhado também pode cortar quadras na borda.
 - Limites vizinhos não são sincronizados automaticamente durante o arraste; revise possíveis sobreposições, lacunas e pontos fora da área principal antes de exportar.
 - Áreas muito complexas (mais de 3.000 segmentos de vias/contorno), redes incompletas ou polígonos com buracos podem exigir um contorno menor ou ajustado. O aplicativo avisa quando não consegue gerar áreas conectadas na quantidade exata; não remove partes silenciosamente. As cores são reutilizadas quando a paleta se esgota.
-- A cobertura do OpenStreetMap varia por região. Os serviços públicos podem ficar indisponíveis ou limitar consultas; não devem ser tratados como ilimitados.
+- A cobertura do OpenStreetMap varia por região. Os serviços públicos podem ficar indisponíveis ou limitar consultas; não devem ser tratados como ilimitados. Cada tentativa tem limite de 30 segundos; principal e alternativo juntos podem levar até um minuto. Se ambos falharem, o contorno e os territórios anteriores são mantidos para tentar novamente.
 - O export captura o enquadramento atual, não toda a região fora da tela. Rótulos desligados ou ocultos pelo nível de zoom não aparecem no arquivo.
 - Downloads e captura podem depender das permissões do navegador e do carregamento das imagens do mapa.
 

@@ -191,6 +191,7 @@ export default function TerritoryMap() {
   const [exportOpen, setExportOpen] = useState(false);
   const [osmLoading, setOsmLoading] = useState(false);
   const [osmError, setOsmError] = useState(false);
+  const [osmErrorMessage, setOsmErrorMessage] = useState("");
   const [generationError, setGenerationError] = useState<string | null>(null);
   const [generationNotice, setGenerationNotice] = useState<string | null>(null);
   const requestIdRef = useRef(0);
@@ -467,6 +468,7 @@ export default function TerritoryMap() {
     setOsmLoading(false);
     if (data.error) {
       setOsmError(true);
+      setOsmErrorMessage(data.errorMessage ?? "Não foi possível buscar dados do OpenStreetMap. Tente novamente.");
       return;
     }
     osmCacheRef.current = { boundary, data };
@@ -497,6 +499,7 @@ export default function TerritoryMap() {
     setOsmLoading(false);
     if (data.error) {
       setOsmError(true);
+      setOsmErrorMessage(data.errorMessage ?? "Não foi possível buscar dados do OpenStreetMap. Tente novamente.");
       return;
     }
     osmCacheRef.current = { boundary, data };
@@ -693,7 +696,7 @@ export default function TerritoryMap() {
                 ) : osmError ? (
                   <>
                     <AlertTriangle className="h-3.5 w-3.5 text-amber-500" />
-                    <span>Não foi possível buscar dados do OpenStreetMap</span>
+                    <span>{osmErrorMessage}</span>
                     <button
                       onClick={retryFetchOSM}
                       className="ml-1 flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-100"
@@ -877,10 +880,10 @@ export default function TerritoryMap() {
                 </button>
               ))}
             </div>
-            {osmLoading && <p role="status" className="mt-4 text-xs text-slate-600">Buscando ruas para identificar as quadras…</p>}
+            {osmLoading && <p role="status" className="mt-4 text-xs text-slate-600">Buscando ruas para identificar as quadras… Se o servidor principal falhar, tentaremos o alternativo. Isso pode levar até um minuto.</p>}
             {generationError && <p role="alert" className="mt-4 rounded-lg bg-amber-50 p-3 text-xs text-amber-800">{generationError}</p>}
             {osmError && <div role="alert" className="mt-4 text-xs text-amber-800">
-              Não foi possível buscar dados do OpenStreetMap. Tente novamente para gerar com apoio das ruas reais.
+              {osmErrorMessage}
               <button onClick={generate} disabled={osmLoading} className="ml-1 underline">Tentar novamente</button>
             </div>}
             <div className="mt-6 flex justify-end gap-2">
