@@ -99,5 +99,5 @@ export async function fetchStreetsAndPOIs(boundaryCoords: LatLng[]): Promise<Osm
   const primary = await fetchFromEndpoint(boundaryCoords, "https://overpass-api.de/api/interpreter");
   if (!primary.error) return primary;
   // The owner authorized this destination for the drawn boundary only.
-  return fetchFromEndpoint(boundaryCoords, "https://overpass.kumi.systems/api/interpreter");
+  return fetchFromEndpoint(boundaryCoords, "https://overpass.private.coffee/api/interpreter");
 }

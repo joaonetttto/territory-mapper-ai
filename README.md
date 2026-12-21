@@ -12,7 +12,7 @@ Aplicação web para desenhar uma área no mapa, gerar subdivisões numeradas e 
 - Seleção pela lista lateral, pelo polígono ou pelo número no mapa.
 - Ajuste manual dos limites arrastando os pontos; clique nos sinais **+** entre os pontos para adicionar novos vértices e use **Concluir edição** para sair da seleção.
 - Busca de ruas nomeadas e pontos de referência pela Overpass API, sem chave de API.
-- Uma consulta ao servidor principal por geração sem cache; se falhar, uma tentativa no servidor alternativo autorizado (`overpass.kumi.systems`). O último resultado bem-sucedido é reutilizado ao regenerar o mesmo polígono, sem novas consultas por território.
+- Uma consulta ao servidor principal por geração sem cache; se falhar, uma tentativa no servidor alternativo autorizado (`overpass.private.coffee`). O último resultado bem-sucedido é reutilizado ao regenerar o mesmo polígono, sem novas consultas por território.
 - Distribuição de ruas e pontos de referência por território, atualizada após a edição dos limites.
 - Aviso quando não há ruas nomeadas e opção **Tentar novamente** em caso de falha na busca.
 - Nomes de ruas no zoom 15 ou superior e pontos de referência no zoom 16 ou superior, com controles independentes de visibilidade.

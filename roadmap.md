@@ -5,4 +5,5 @@
 - [x] Verificar a geração por quadras, edição e reaproveitamento da consulta no mapa e nos testes.
 - [x] Diagnosticar o erro do OpenStreetMap, reduzir a consulta e testar a recuperação sem perder o contorno.
 - [x] Consultar o servidor alternativo autorizado quando o principal falhar e testar a recuperação.
-- [ ] Validar a geração com dados reais usando o novo endereço do operador; aguarda autorização para overpass.private.coffee.
+- [x] Substituir o endereço alternativo por overpass.private.coffee, autorizado pelo usuário.
+- [ ] Validar a geração com dados reais usando o novo endereço do operador.

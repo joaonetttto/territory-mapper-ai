@@ -53,7 +53,7 @@ describe("road network for block generation", () => {
     expect(result.error).toBeUndefined();
     expect(result.streets[0].name).toBe("Rua Alternativa");
     expect(fetchMock.mock.calls.map((call) => call[0])).toEqual([
-      "https://overpass-api.de/api/interpreter", "https://overpass.kumi.systems/api/interpreter",
+      "https://overpass-api.de/api/interpreter", "https://overpass.private.coffee/api/interpreter",
     ]);
     expect(fetchMock.mock.calls[0][1].body).toBe(fetchMock.mock.calls[1][1].body);
   });
