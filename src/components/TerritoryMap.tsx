@@ -10,6 +10,7 @@ import { assignStreetsAndPOIs } from "@/lib/assignToTerritory";
 import { insertVertex, openVertices } from "@/lib/blockTerritories";
 import { splitIntoSquares } from "@/lib/squareTerritories";
 import { undoDrawingPoint } from "@/lib/drawingPoints";
+import { removeTerritory } from "@/lib/territoryDeletion";
 
 type LatLng = [number, number];
 type Territory = {
@@ -577,6 +578,13 @@ export default function TerritoryMap() {
 
   const selected = territories.find((t) => t.id === selectedId);
 
+  const deleteSelectedTerritory = () => {
+    if (!selected || !window.confirm(`Excluir o território ${selected.number}? Os outros territórios serão mantidos.`)) return;
+    setTerritories((current) => removeTerritory(current, selected.id));
+    setSelectedId(null);
+    setGenerationNotice(null);
+  };
+
   return (
     <div className="relative h-screen w-screen overflow-hidden bg-background">
       <div ref={mapEl} className="absolute inset-0 z-0" />
@@ -797,6 +805,13 @@ export default function TerritoryMap() {
 
                   {isSel && (
                     <div className="mb-2 mt-1 rounded-lg bg-slate-50 px-3 py-2">
+                      <button
+                        onClick={deleteSelectedTerritory}
+                        aria-label={`Excluir território ${t.number}`}
+                        className="mb-3 flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-xs font-medium text-destructive hover:bg-destructive/10"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" /> Excluir território {t.number}
+                      </button>
                       <div className="mb-2 flex items-start gap-1.5 text-xs text-slate-700">
                         <Pencil className="mt-0.5 h-3.5 w-3.5 shrink-0" />
                         <span>Clique nos sinais + entre os pontos para adicionar um ponto e arraste-o para desenhar melhor o limite. As alterações são aplicadas ao soltar cada ponto.</span>
