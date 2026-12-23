@@ -6,4 +6,5 @@
 - [x] Diagnosticar o erro do OpenStreetMap, reduzir a consulta e testar a recuperação sem perder o contorno.
 - [x] Consultar o servidor alternativo autorizado quando o principal falhar e testar a recuperação.
 - [x] Substituir o endereço alternativo por overpass.private.coffee, autorizado pelo usuário.
-- [ ] Validar a geração com dados reais usando o novo endereço do operador.
+- [x] Gerar áreas mais quadradas na quantidade escolhida, sem depender da busca de ruas.
+- [x] Testar geração sem serviço de ruas e busca opcional no novo endereço: geração e edição passaram; a consulta real ao alternativo não concluiu neste ambiente, mas não impede gerar territórios.

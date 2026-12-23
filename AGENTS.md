@@ -10,3 +10,4 @@
 <!-- LOVABLE:END -->
 
 - Keep road-network polygonization and whole-block grouping in the client-safe `src/lib/blockTerritories.ts`; use deterministic cuts only when there are fewer mapped blocks than requested, disclose these cuts, and never fall back to random Voronoi generation.
+- Keep the default square-like geometric generation in client-safe `src/lib/squareTerritories.ts`, independent of Overpass; preserve exact count and boundary clipping, with road lookup optional, so external outages cannot block generation.

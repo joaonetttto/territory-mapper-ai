@@ -7,7 +7,8 @@ import { Search, Pencil, Sparkles, Download, FileImage, FileText, Trash2, Check,
 import { fetchStreetsAndPOIs } from "@/lib/overpass";
 import type { OsmData, OsmStreet } from "@/lib/overpass";
 import { assignStreetsAndPOIs } from "@/lib/assignToTerritory";
-import { splitByBlocks, insertVertex, openVertices } from "@/lib/blockTerritories";
+import { insertVertex, openVertices } from "@/lib/blockTerritories";
+import { splitIntoSquares } from "@/lib/squareTerritories";
 import { undoDrawingPoint } from "@/lib/drawingPoints";
 
 type LatLng = [number, number];
@@ -455,25 +456,17 @@ export default function TerritoryMap() {
     setOsmLoading(false);
   };
 
-  const generate = async () => {
-    if (!boundary || osmLoading) return;
-    const requestId = ++requestIdRef.current;
+  const generate = () => {
+    if (!boundary) return;
+    requestIdRef.current++;
+    setOsmLoading(false);
     setGenerationError(null);
     setOsmError(false);
-    setOsmLoading(true);
     const cached = osmCacheRef.current;
     const data = cached.data && JSON.stringify(boundary) === JSON.stringify(cached.boundary)
-      ? cached.data : await fetchStreetsAndPOIs(boundary);
-    if (requestId !== requestIdRef.current) return;
-    setOsmLoading(false);
-    if (data.error) {
-      setOsmError(true);
-      setOsmErrorMessage(data.errorMessage ?? "Não foi possível buscar dados do OpenStreetMap. Tente novamente.");
-      return;
-    }
-    osmCacheRef.current = { boundary, data };
+      ? cached.data : null;
     setOsmData(data);
-    const result = splitByBlocks(boundary, data.roads ?? data.streets, genCount);
+    const result = splitIntoSquares(boundary, genCount);
     if (result.error) {
       setGenerationError(result.error);
       return;
@@ -481,10 +474,8 @@ export default function TerritoryMap() {
     const generated = result.coords.map((coords, i): Territory => ({
       id: i + 1, number: i + 1, color: colorFor(i), coords,
     }));
-    setTerritories(assignStreetsAndPOIs(generated, data));
-    setGenerationNotice(result.cutCount
-      ? `Foram necessários ${result.cutCount} cortes em quadras/áreas para atingir exatamente ${genCount} territórios. Os demais limites seguem as ruas mapeadas.`
-      : `${genCount} territórios gerados agrupando quadras inteiras, com limites nas ruas mapeadas.`);
+    setTerritories(data ? assignStreetsAndPOIs(generated, data) : generated);
+    setGenerationNotice(`${genCount} territórios gerados com divisões mais quadradas, recortadas pelo contorno. Os limites não seguem as ruas; ajuste os pontos se desejar.`);
     setSelectedId(null);
     setShowGenDialog(false);
   };
@@ -711,6 +702,11 @@ export default function TerritoryMap() {
                 )}
               </div>
 
+              {!osmData && !osmLoading && !osmError && (
+                <button onClick={retryFetchOSM} className="flex items-center gap-1 rounded-lg px-2 py-1.5 text-[11px] font-medium text-slate-700 hover:bg-slate-100">
+                  <Route className="h-3.5 w-3.5" /> Buscar ruas e referências
+                </button>
+              )}
               {osmData && (osmData.streets.length > 0 || osmData.pois.length > 0) && (
                 <div className="flex items-center gap-1 border-l border-slate-200 pl-1">
                   <button
@@ -859,7 +855,7 @@ export default function TerritoryMap() {
         <div className="fixed inset-0 z-[1000] grid place-items-center bg-slate-900/40 backdrop-blur-sm">
           <div className="w-[380px] rounded-2xl bg-white p-6 shadow-2xl">
             <div className="mb-1 text-lg font-semibold text-slate-900">Gerar Territórios</div>
-            <div className="mb-5 text-sm text-slate-500">A divisão prioriza as ruas e quadras inteiras. Quadras só serão cortadas se necessário para atingir a quantidade exata escolhida.</div>
+            <div className="mb-5 text-sm text-slate-500">Gera a quantidade escolhida com divisões mais quadradas, sem depender da busca de ruas. As bordas acompanham o contorno desenhado e podem ser irregulares.</div>
             <input
               type="number"
               aria-label="Quantidade de territórios"
@@ -880,17 +876,12 @@ export default function TerritoryMap() {
                 </button>
               ))}
             </div>
-            {osmLoading && <p role="status" className="mt-4 text-xs text-slate-600">Buscando ruas para identificar as quadras… Se o servidor principal falhar, tentaremos o alternativo. Isso pode levar até um minuto.</p>}
             {generationError && <p role="alert" className="mt-4 rounded-lg bg-amber-50 p-3 text-xs text-amber-800">{generationError}</p>}
-            {osmError && <div role="alert" className="mt-4 text-xs text-amber-800">
-              {osmErrorMessage}
-              <button onClick={generate} disabled={osmLoading} className="ml-1 underline">Tentar novamente</button>
-            </div>}
             <div className="mt-6 flex justify-end gap-2">
               <button onClick={() => { requestIdRef.current++; setOsmLoading(false); setShowGenDialog(false); }} className="rounded-xl px-4 py-2 text-sm text-slate-600 hover:bg-slate-100">
                 Cancelar
               </button>
-              <button onClick={generate} disabled={osmLoading} className="flex items-center gap-1.5 rounded-xl bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800 disabled:opacity-50">
+              <button onClick={generate} className="flex items-center gap-1.5 rounded-xl bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800 disabled:opacity-50">
                 <Sparkles className="h-4 w-4" /> Gerar
               </button>
             </div>
